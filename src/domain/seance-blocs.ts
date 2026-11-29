@@ -1,12 +1,16 @@
 // Séance par bloc : un bloc par page (superset, biset, circuit…), remplacement d'un exercice indisponible et bilan
 // de fin de séance. Fonctions pures, testées dans tests/seance-blocs.test.ts.
 import { circuitAlterne } from './minuteur';
-import type { Bloc, Exercice, FormatBloc, LignePrescription } from './types';
+import type { Bloc, Exercice, FormatBloc, LignePrescription, Mesure } from './types';
 
 export const RAISONS_REMPLACEMENT = ['Machine prise', 'Matériel absent', 'Douleur / gêne', 'Autre'] as const;
 
 /** Exercice choisi par le client à la place de celui prévu, et pourquoi. */
-export type Remplacement = { exercice: Pick<Exercice, 'id' | 'nom' | 'videoUrl' | 'famille' | 'materiel' | 'muscles'>; raison: string };
+export type Remplacement = {
+  /** `mesures` : seulement quand l'exercice ne se mesure pas comme celui prévu (au poids du corps : pas de charge). */
+  exercice: Pick<Exercice, 'id' | 'nom' | 'videoUrl' | 'famille' | 'materiel' | 'muscles'> & { mesures?: Mesure[] };
+  raison: string;
+};
 
 const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 

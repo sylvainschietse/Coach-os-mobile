@@ -15,6 +15,7 @@ import { aujourdhuiParis, dureeCourte, formatDeLigne, lireObjectif, prescription
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { circuitAlterne, resumeAlternance, resumeMinuteur } from '@/domain/minuteur';
 import type { Remplacement } from '@/domain/seance-blocs';
+import type { Adaptation } from '@/domain/seance-adaptee';
 import type { LignePrescription, Mesure, Seance, SerieRealisee, Valeurs } from '@/domain/types';
 import { videosDeLExercice, type ContexteVideo, type VideoMouvement } from '@/domain/videos-mouvement';
 import { demanderSortie, ecrireBrouillon, libererBrouillon, lireBrouillon } from '@/lib/brouillon';
@@ -42,6 +43,8 @@ export type Brouillon = {
   valides?: string[];
   /** Séance faite sans téléphone, notée après coup (seance-libre). */
   libre?: SaisieLibre;
+  /** Séance par bloc : version courte ou sans matériel demandée par le client (domain/seance-adaptee). */
+  adaptation?: Adaptation;
 };
 
 export type EtapeLibre = 'pendant' | 'raconter' | 'dictee' | 'valider';

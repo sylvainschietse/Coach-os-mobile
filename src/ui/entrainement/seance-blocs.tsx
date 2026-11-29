@@ -4,7 +4,7 @@
 // exercice similaire ou cherché par son nom ; le coach voit le remplacement et sa raison. Dernière page : le bilan,
 // le ressenti et l'enregistrement. Même brouillon que la carte de séance (SeanceLog) : on peut passer de l'une à l'autre.
 import { router } from 'expo-router';
-import { ArrowLeftRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Search, Timer, X } from '@/ui/icones';
+import { ArrowLeftRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Home, Search, Timer, X } from '@/ui/icones';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,6 +31,16 @@ import {
   tonnage,
   type Remplacement,
 } from '@/domain/seance-blocs';
+import {
+  avecSansMateriel,
+  DUREES_COURTES,
+  estimerMinutes,
+  RAISON_SANS_MATERIEL,
+  remplacementsSansMateriel,
+  texteAdaptation,
+  versionCourte,
+  type Adaptation,
+} from '@/domain/seance-adaptee';
 import type { Bloc, Exercice, LignePrescription, Mesure, Seance, Valeurs } from '@/domain/types';
 import { ecrireBrouillon, libererBrouillon, lireBrouillon } from '@/lib/brouillon';
 import { annulerAlertes, programmerAlerte } from '@/lib/notifications';
@@ -71,10 +81,14 @@ export function SeanceParBloc({
   onEnregistre: (r: Enregistrement) => void;
 }) {
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
-  const blocs = useMemo(() => seance.blocs.filter((b) => b.lignes.length), [seance]);
-  const lignes = useMemo(() => blocs.flatMap((b) => b.lignes), [blocs]);
   const marques = useMarquesClient(clientId);
   const [d, setD] = useState<Brouillon>(vide);
+  // Version courte demandée par le client : les blocs gardés, avec parfois une série de moins (mêmes identifiants de ligne).
+  const minutes = d.adaptation?.minutes;
+  const court = useMemo(() => (minutes ? versionCourte(seance, minutes) : null), [seance, minutes]);
+  const blocs = useMemo(() => court?.blocs ?? seance.blocs.filter((b) => b.lignes.length), [seance, court]);
+  const lignes = useMemo(() => blocs.flatMap((b) => b.lignes), [blocs]);
+  const [adapter, setAdapter] = useState(false);
   const [pret, setPret] = useState(false);
   const [repos, setRepos] = useState<Repos | null>(null);
   const [aRemplacer, setARemplacer] = useState<LignePrescription | null>(null);
@@ -103,7 +117,7 @@ export function SeanceParBloc({
   }, [cle]);
 
   // Le brouillon est gardé dès qu'on avance d'un bloc : « Quitter » ne perd rien.
-  const garder = sale(d) || !!valides.length || !!d.bloc;
+  const garder = sale(d) || !!valides.length || !!d.bloc || !!d.adaptation;
   // Séance quittée : le brouillon reste sur l'appareil (repris à la prochaine ouverture), sans bloquer les autres pages.
   useEffect(() => () => libererBrouillon(cle), [cle]);
   useEffect(() => {
@@ -126,7 +140,16 @@ export function SeanceParBloc({
   /** La ligne telle que le client la fait : l'exercice remplacé ne garde pas la charge indicative de l'autre. */
   const faite = (l: LignePrescription): LignePrescription => {
     const r = remplacements[l.id];
-    return r ? { ...l, exercice: { ...l.exercice, ...r.exercice, mesures: l.exercice.mesures }, chargeIndicative: undefined, chargeIntensite: undefined } : l;
+    if (!r) return l;
+    // Au poids du corps (« Sans matériel ») : plus de case kg ni d'élastique.
+    const libre = r.raison === RAISON_SANS_MATERIEL;
+    return {
+      ...l,
+      exercice: { ...l.exercice, ...r.exercice, mesures: r.exercice.mesures ?? l.exercice.mesures },
+      chargeIndicative: undefined,
+      chargeIntensite: undefined,
+      ...(libre ? { elastique: undefined } : {}),
+    };
   };
 
   const aller = (n: number) => {
@@ -174,7 +197,8 @@ export function SeanceParBloc({
     setErreur('');
     try {
       await arreterRepos();
-      const changements = texteRemplacements(lignes, remplacements);
+      const nbLibres = lignes.filter((l) => remplacements[l.id]?.raison === RAISON_SANS_MATERIEL).length;
+      const changements = [texteAdaptation(d.adaptation, court, nbLibres), texteRemplacements(lignes, remplacements)].filter(Boolean).join('\n');
       const resultat = await entrainement.enregistrerRealisation({
         id: d.envoiId,
         clientId,
@@ -220,9 +244,12 @@ export function SeanceParBloc({
           </Pressable>
           <Chrono debut={d.debut} arret={termine} />
         </View>
-        <Text style={styles.titreSeance} numberOfLines={1}>
-          {titreClient(seance.titre)}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={[styles.titreSeance, { flex: 1 }]} numberOfLines={1}>
+            {titreClient(seance.titre)}
+          </Text>
+          {!termine && <PastilleAdaptation a={d.adaptation} court={court} onPress={() => setAdapter(true)} />}
+        </View>
         <View accessibilityRole="progressbar" aria-valuemin={0} aria-valuemax={blocs.length} aria-valuenow={valides.length} style={{ flexDirection: 'row', gap: 4 }}>
           {blocs.map((x, i) => (
             <Pressable
@@ -241,6 +268,7 @@ export function SeanceParBloc({
         {!pret ? null : fin ? (
           <Bilan
             blocs={blocs}
+            adaptation={texteAdaptation(d.adaptation, court, lignes.filter((l) => remplacements[l.id]?.raison === RAISON_SANS_MATERIEL).length)}
             d={d}
             termine={termine}
             onAller={aller}
@@ -357,6 +385,28 @@ export function SeanceParBloc({
           )}
         </View>
       </View>
+
+      {adapter && (
+        <FeuilleAdaptation
+          seance={seance}
+          lignes={seance.blocs.flatMap((x) => x.lignes)}
+          actuelle={d.adaptation}
+          onFermer={() => setAdapter(false)}
+          onAppliquer={(a, auto) => {
+            maj((c) => {
+              const avant = c.remplacements ?? {};
+              const suite = avecSansMateriel(avant, auto);
+              // Exercice changé : les valeurs saisies pour l'autre ne valent plus.
+              const vals = { ...c.vals };
+              for (const l of seance.blocs.flatMap((x) => x.lignes))
+                if (avant[l.id]?.exercice.id !== suite[l.id]?.exercice.id) for (let n = 1; n <= Math.max(1, l.series); n++) delete vals[`${l.id}:${n}`];
+              return { ...c, vals, remplacements: suite, adaptation: a.minutes || a.sansMateriel ? a : undefined };
+            });
+            setAdapter(false);
+            defilement.current?.scrollTo({ y: 0, animated: false });
+          }}
+        />
+      )}
 
       {aRemplacer && (
         <FeuilleRemplacement
@@ -634,6 +684,7 @@ function BandeauRepos({ repos, onFin, onPasser }: { repos: Repos; onFin: () => v
 
 function Bilan({
   blocs,
+  adaptation,
   d,
   termine,
   onAller,
@@ -645,6 +696,8 @@ function Bilan({
   onAjouterDifficulte,
 }: {
   blocs: Bloc[];
+  /** Version courte, sans matériel : ce que le coach lira. */
+  adaptation: string;
   d: Brouillon;
   termine: boolean;
   onAller: (n: number) => void;
@@ -671,6 +724,7 @@ function Bilan({
         {kg > 0 && <Stat valeur={`${kg.toLocaleString('fr-FR')} kg`} libelle="soulevés" />}
       </View>
       <View style={[styles.carte, { padding: 12, gap: 8 }]}>
+        {!!adaptation && <Text style={styles.changement}>{adaptation}</Text>}
         {blocs.map((b, i) => {
           const ok = valides.includes(b.id);
           return (
@@ -749,6 +803,155 @@ function Stat({ valeur, libelle }: { valeur: string; libelle: string }) {
       </Text>
       <Text style={[styles.doux, { fontSize: 13 }]}>{libelle}</Text>
     </View>
+  );
+}
+
+/** En haut de la séance : « Adapter » (pas le temps, pas de matériel), ou ce qui est déjà adapté. */
+function PastilleAdaptation({ a, court, onPress }: { a?: Adaptation; court: ReturnType<typeof versionCourte> | null; onPress: () => void }) {
+  const morceaux = [a?.minutes && court ? `~${court.apresMin} min` : '', a?.sansMateriel ? 'sans matériel' : ''].filter(Boolean);
+  const actif = morceaux.length > 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={actif ? `Séance adaptée : ${morceaux.join(', ')}. Modifier` : 'Adapter ma séance : version courte ou sans matériel'}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.pastille, actif && { borderColor: nuit.orange, backgroundColor: '#2B1C10' }, pressed && { opacity: 0.75 }]}
+    >
+      {a?.sansMateriel && !a.minutes ? <Home size={14} color={nuit.orange} /> : <Clock size={14} color={actif ? nuit.orange : nuit.texte} />}
+      <Text style={[styles.pastilleTexte, actif && { color: nuit.orange }]} numberOfLines={1}>
+        {actif ? morceaux.join(' · ') : 'Adapter'}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * « Je n'ai que 30 minutes », « je suis à l'hôtel » : le client choisit, voit tout de suite ce qui change, puis
+ * applique. La séance du coach n'est pas modifiée, seulement celle d'aujourd'hui ; le coach lit l'adaptation.
+ */
+function FeuilleAdaptation({
+  seance,
+  lignes,
+  actuelle,
+  onFermer,
+  onAppliquer,
+}: {
+  seance: Seance;
+  lignes: LignePrescription[];
+  actuelle?: Adaptation;
+  onFermer: () => void;
+  /** auto : remplacements « Sans matériel » à poser (null : les retirer). */
+  onAppliquer: (a: Adaptation, auto: Record<string, Remplacement> | null) => void;
+}) {
+  const catalogue = useCharger(() => depot.catalogue(), 'catalogue');
+  const [minutes, setMinutes] = useState<number | undefined>(actuelle?.minutes);
+  const [libre, setLibre] = useState(!!actuelle?.sansMateriel);
+  const marges = useSafeAreaInsets();
+  const complet = useMemo(() => estimerMinutes(seance, seance.blocs.filter((b) => b.lignes.length)), [seance]);
+  const durees = DUREES_COURTES.filter((m) => m <= complet - 5);
+  const court = useMemo(() => (minutes ? versionCourte(seance, minutes) : null), [seance, minutes]);
+  const auto = useMemo(() => (libre && catalogue.donnee ? remplacementsSansMateriel(lignes, catalogue.donnee) : null), [libre, catalogue.donnee, lignes]);
+  const gardees = new Set((court?.blocs ?? seance.blocs).flatMap((b) => b.lignes.map((l) => l.id)));
+  const remplaces = auto ? lignes.filter((l) => gardees.has(l.id) && auto.remplacements[l.id]) : [];
+  const sansEquivalent = auto ? lignes.filter((l) => gardees.has(l.id) && auto.sansEquivalent.includes(l.exercice.nom)) : [];
+  const attente = libre && !catalogue.donnee;
+  const choix = (actif: boolean, libelle: string, onPress: () => void, detail?: string) => (
+    <Pressable
+      key={libelle}
+      accessibilityRole="radio"
+      {...etatA11y({ checked: actif })}
+      onPress={onPress}
+      style={[styles.choix, { alignItems: 'center' }, actif && { backgroundColor: nuit.rouge, borderColor: nuit.rouge }]}
+    >
+      <Text style={[styles.choixTexte, actif && { color: couleurs.blanc }]}>{libelle}</Text>
+      {!!detail && <Text style={[styles.doux, { fontSize: 13 }, actif && { color: '#FFD9DA' }]}>{detail}</Text>}
+    </Pressable>
+  );
+
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onFermer}>
+      <Pressable accessibilityLabel="Fermer" onPress={onFermer} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' }} />
+      <View style={[styles.feuille, { paddingBottom: marges.bottom + 16, maxHeight: '88%' }]}>
+        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: nuit.bordureForte, alignSelf: 'center' }} />
+        <Text style={[styles.nom, { fontSize: 17 }]}>Adapter ma séance d’aujourd’hui</Text>
+        <ScrollView contentContainerStyle={{ gap: 12 }}>
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.doux, { fontSize: 13 }]}>Combien de temps as-tu ?</Text>
+            <View accessibilityRole="radiogroup" style={styles.puces}>
+              {choix(!minutes, 'Séance complète', () => setMinutes(undefined), `~${complet} min`)}
+              {durees.map((m) => choix(minutes === m, `${m} min`, () => setMinutes(m)))}
+            </View>
+            {!durees.length && <Text style={[styles.doux, { fontSize: 13 }]}>Ta séance est déjà courte (~{complet} min).</Text>}
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.doux, { fontSize: 13 }]}>Où t’entraînes-tu ?</Text>
+            <View accessibilityRole="radiogroup" style={styles.puces}>
+              {choix(!libre, 'Avec mon matériel', () => setLibre(false))}
+              {choix(libre, 'Sans matériel', () => setLibre(true), 'hôtel, maison')}
+            </View>
+          </View>
+
+          {(court || libre) && (
+            <View style={[styles.carte, { padding: 12, gap: 6, backgroundColor: nuit.champ }]}>
+              {court && (
+                <>
+                  <Text style={styles.nom}>
+                    ~{court.apresMin} min <Text style={styles.doux}>au lieu de ~{court.avantMin}</Text>
+                  </Text>
+                  {!!(court.blocsRetires.length + court.exercicesRetires.length) && (
+                    <Text style={styles.apercu}>Retirés : {[...court.blocsRetires, ...court.exercicesRetires].join(', ')}</Text>
+                  )}
+                  {!!court.seriesReduites.length && <Text style={styles.apercu}>Une série de moins : {court.seriesReduites.join(', ')}</Text>}
+                  <Text style={styles.apercu}>
+                    Tu gardes {court.blocs.length} bloc{court.blocs.length > 1 ? 's' : ''} : {court.blocs.map((b) => titreBloc(b.titre) || b.lignes[0]?.exercice.nom).join(', ')}.
+                  </Text>
+                  {court.depasse && <Text style={[styles.apercu, { color: nuit.orange }]}>Au plus court, l’échauffement et le mouvement principal restent : compte ~{court.apresMin} min.</Text>}
+                </>
+              )}
+              {libre &&
+                (attente ? (
+                  <Text style={styles.apercu}>{catalogue.erreur ?? 'Recherche des exercices sans matériel…'}</Text>
+                ) : remplaces.length ? (
+                  <>
+                    <Text style={[styles.nom, { fontSize: 14, marginTop: court ? 4 : 0 }]}>
+                      {remplaces.length} exercice{remplaces.length > 1 ? 's' : ''} au poids du corps
+                    </Text>
+                    {remplaces.map((l) => (
+                      <Text key={l.id} style={styles.apercu}>
+                        ⇄ {l.exercice.nom} → {auto!.remplacements[l.id].exercice.nom}
+                      </Text>
+                    ))}
+                  </>
+                ) : (
+                  <Text style={styles.apercu}>Ta séance se fait déjà sans matériel.</Text>
+                ))}
+              {!!sansEquivalent.length && (
+                <Text style={[styles.apercu, { color: nuit.orange }]}>
+                  Pas d’équivalent trouvé pour {sansEquivalent.map((l) => l.exercice.nom).join(', ')} : touche « Remplacer » sur l’exercice, ou passe-le.
+                </Text>
+              )}
+            </View>
+          )}
+          <Text style={styles.info}>Seulement pour aujourd’hui : ton programme ne change pas. Ton coach verra ce que tu as adapté.</Text>
+          {actuelle && (
+            <Pressable accessibilityRole="button" onPress={() => onAppliquer({}, null)} style={{ alignSelf: 'center', minHeight: 32, justifyContent: 'center' }}>
+              <Text style={{ fontFamily: polices.texteMoyen, fontSize: 13, color: nuit.orange }}>Revenir à la séance prévue par mon coach</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Pressable accessibilityRole="button" onPress={onFermer} style={({ pressed }) => [styles.secondaire, pressed && { opacity: 0.8 }]}>
+            <Text style={styles.secondaireTexte}>Annuler</Text>
+          </Pressable>
+          <Principal
+            libelle="Appliquer"
+            desactive={attente}
+            onPress={() => onAppliquer({ ...(minutes ? { minutes } : {}), ...(libre ? { sansMateriel: true } : {}) }, auto?.remplacements ?? null)}
+          />
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -923,5 +1126,8 @@ const styles = StyleSheet.create({
   feuille: { backgroundColor: nuit.carte, borderTopWidth: 1, borderTopColor: nuit.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, gap: 12 },
   recherche: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: nuit.bordureForte, backgroundColor: nuit.champ, borderRadius: 10, paddingHorizontal: 12 },
   alternative: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: nuit.surface, backgroundColor: nuit.champ, borderRadius: 12, padding: 10, minHeight: 52 },
+  pastille: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: nuit.bordureChamp, backgroundColor: nuit.carte, borderRadius: 16, paddingHorizontal: 10, minHeight: 32, maxWidth: 190 },
+  pastilleTexte: { fontFamily: polices.texteMoyen, fontSize: 13, color: nuit.texte },
+  apercu: { fontFamily: polices.texte, fontSize: 13, color: nuit.texteSecondaire },
   info: { fontFamily: polices.texte, fontSize: 13, color: '#7FDCA4', backgroundColor: '#11281B', borderRadius: 10, padding: 10, overflow: 'hidden' },
 });
