@@ -18,6 +18,7 @@ import { indicateursDuClient, type Indicateur } from '@/domain/quotidien';
 import { foodTotal, NOTE_PHOTO } from '@/domain/nutrition/personnel';
 import { formaterNombre, type ChampMensuration } from '@/domain/suivi';
 import { compterSeances, courbesExercices, derniereSeanceFaite } from '@/domain/suivi-entrainement';
+import { exercicesDeLaPeriode, forceSurPeriode, serieForce } from '@/domain/force';
 import {
   dateCourte,
   decaler,
@@ -348,25 +349,18 @@ function BlocSeances({ d, f }: { d: Donnees; f: Fenetre }) {
 
 function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
   const [choix, setChoix] = useState<string>();
-  // Les exercices faits sur la période d'abord : c'est eux qu'on regarde.
-  const faits = (c: Donnees['courbes'][number]) => c.points.some((p) => p.date >= f.debut && p.date <= f.fin);
-  const courbes = [...d.courbes.filter(faits), ...d.courbes.filter((c) => !faits(c))];
-  const courbe = courbes.find((c) => c.exerciceId === choix) ?? courbes[0];
-  if (!courbe) return <Bloc domaine="force" titre="Force">{<Vide>Pas encore de séance avec des charges ou des répétitions notées.</Vide>}</Bloc>;
-  const charge = courbe.points.some((p) => p.chargeMax !== undefined);
-  const unite = charge ? 'kg' : courbe.points.some((p) => p.repetitions !== undefined) ? 'reps' : 's';
-  const points = courbe.points
-    .map((p) => ({ date: p.date, valeur: charge ? p.chargeMax : (p.repetitions ?? p.duree) }))
-    .filter((p): p is PointDate => p.valeur !== undefined);
-  const { points: dedans } = surPeriode(points, f.debut, f.fin);
-  const avant = derniereAvant(points, ajouterJours(f.debut, -1));
+  // Même lecture que Progrès › Ma force côté client (domain/force).
+  const series = exercicesDeLaPeriode(d.courbes.map(serieForce), f.debut, f.fin);
+  const serie = series.find((c) => c.exerciceId === choix) ?? series[0];
+  if (!serie) return <Bloc domaine="force" titre="Force">{<Vide>Pas encore de séance avec des charges ou des répétitions notées.</Vide>}</Bloc>;
+  const unite = serie.unite;
+  const { dedans, avant, meilleur } = forceSurPeriode(serie.points, f.debut, f.fin);
   const dernier = dedans.at(-1);
-  const meilleur = dedans.length ? Math.max(...dedans.map((p) => p.valeur)) : undefined;
   const records = d.records.filter((r) => r.date >= f.debut && r.date <= f.fin).length;
   return (
     <Bloc
       domaine="force"
-      titre={`Force · ${charge ? 'charge max' : 'meilleure série'}`}
+      titre={`Force · ${serie.libelle}`}
       chiffre={meilleur !== undefined ? `${formaterNombre(meilleur)} ${unite}` : undefined}
       detail={[
         meilleur === undefined && avant ? `Dernière fois le ${dateCourte(avant.date)} : ${formaterNombre(avant.valeur)} ${unite}` : '',
@@ -376,17 +370,17 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
         .filter(Boolean)
         .join(' · ')}
     >
-      {courbes.length > 1 && (
+      {series.length > 1 && (
         <View style={styles.choix}>
-          {courbes.slice(0, 6).map((c) => (
+          {series.slice(0, 6).map((c) => (
             <Pressable
               key={c.exerciceId}
               accessibilityRole="button"
-              {...etatA11y({ selected: c.exerciceId === courbe.exerciceId })}
+              {...etatA11y({ selected: c.exerciceId === serie.exerciceId })}
               onPress={() => setChoix(c.exerciceId)}
-              style={[styles.choixPuce, c.exerciceId === courbe.exerciceId && styles.choixActif]}
+              style={[styles.choixPuce, c.exerciceId === serie.exerciceId && styles.choixActif]}
             >
-              <Text style={[styles.choixTexte, c.exerciceId === courbe.exerciceId && { color: TEINTES.force }]} numberOfLines={1}>
+              <Text style={[styles.choixTexte, c.exerciceId === serie.exerciceId && { color: TEINTES.force }]} numberOfLines={1}>
                 {c.nom}
               </Text>
             </Pressable>
@@ -395,10 +389,10 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
       )}
       {dedans.length ? (
         <Panneau>
-          <Courbe points={dedans} unite={unite} libelle={`${courbe.nom}, ${charge ? 'charge max' : 'meilleure série'}`} couleur={TEINTES.force} />
+          <Courbe points={dedans} unite={unite} libelle={`${serie.nom}, ${serie.libelle}`} couleur={TEINTES.force} />
         </Panneau>
       ) : (
-        <Vide>{courbe.nom} n’a pas été fait sur cette période.</Vide>
+        <Vide>{serie.nom} n’a pas été fait sur cette période.</Vide>
       )}
     </Bloc>
   );

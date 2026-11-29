@@ -1,0 +1,173 @@
+// Progrès › Ma force : le client voit ses charges monter, exercice par exercice, sur une semaine, un mois ou une année
+// qu'il remonte avec ‹ ›. Les mêmes courbes que le coach dans Fiche client › Suivi › Force (domain/force), lues dans les
+// séances que le client a notées.
+import { ChevronLeft, ChevronRight } from '@/ui/icones';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { entrainement } from '@/data/entrainement';
+import { aujourdhuiParis } from '@/domain/entrainement';
+import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, phraseProgres, serieForce, signeForce, type SerieForce } from '@/domain/force';
+import { formaterNombre } from '@/domain/suivi';
+import { courbesExercices } from '@/domain/suivi-entrainement';
+import { dateCourte, decaler, fenetre, PERIODES, peutAvancer, type Periode } from '@/domain/suivi-periode';
+import { etatA11y } from '@/lib/accessibilite';
+import { useCharger } from '@/lib/useCharger';
+
+import { Carte, Chargement, Erreur, Puce, SousTitre, Texte } from '../composants';
+import { couleurs, espace, polices, univers } from '../theme';
+import { Courbe } from './courbe';
+
+const BLEU = univers.bleu;
+/** Pas de « Jour » ici : une courbe d'un seul jour ne montre rien. */
+const PERIODES_CLIENT = PERIODES.filter((p) => p.cle !== 'jour');
+
+export function MaForce({ clientId }: { clientId: string }) {
+  const aujourdhui = aujourdhuiParis();
+  const { donnee, erreur, recharger } = useCharger(async () => {
+    const e = await entrainement.espaceClient(clientId);
+    // Les exercices où le client a le plus progressé d'abord : c'est ce qu'il a envie de voir.
+    const gain = (s: SerieForce) => depuisLeDebut(s.points)?.gain ?? 0;
+    return courbesExercices(e.realisations)
+      .map(serieForce)
+      .filter((s) => s.points.length)
+      .sort((a, b) => (a.mesure === 'charge' ? 0 : 1) - (b.mesure === 'charge' ? 0 : 1) || gain(b) - gain(a));
+  }, `ma-force-${clientId}`);
+  const [periode, setPeriode] = useState<Periode>('mois');
+  const [ancre, setAncre] = useState(aujourdhui);
+  const [choix, setChoix] = useState<string>();
+  const f = useMemo(() => fenetre(periode, ancre), [periode, ancre]);
+  const avancer = peutAvancer(periode, ancre, aujourdhui);
+
+  if (erreur) return <Erreur message={erreur} onReessayer={recharger} />;
+  if (!donnee) return <Chargement />;
+  if (!donnee.length)
+    return (
+      <Carte>
+        <SousTitre>Tes courbes arrivent bientôt</SousTitre>
+        <Texte doux>Note tes charges ou tes répétitions pendant tes séances : chaque exercice aura sa courbe ici, et tu verras ta force monter.</Texte>
+      </Carte>
+    );
+
+  const series = exercicesDeLaPeriode(donnee, f.debut, f.fin);
+  const serie = series.find((s) => s.exerciceId === choix) ?? series[0];
+  const { dedans, meilleur, avant, ecart } = forceSurPeriode(serie.points, f.debut, f.fin);
+  const debut = depuisLeDebut(serie.points)!;
+  const enProgres = donnee.filter((s) => (depuisLeDebut(s.points)?.gain ?? 0) > 0).length;
+
+  return (
+    <View style={{ gap: espace(4) }}>
+      <View style={styles.bandeau}>
+        <Text style={styles.kicker}>Depuis le début</Text>
+        <Text style={styles.chiffre}>
+          {enProgres} / {donnee.length}
+        </Text>
+        <Text style={styles.bandeauTexte}>
+          {enProgres
+            ? `Tu as progressé sur ${enProgres} exercice${enProgres > 1 ? 's' : ''} sur ${donnee.length} depuis ta première séance.`
+            : 'Refais tes exercices en notant tes charges : la progression s’affichera ici.'}
+        </Text>
+      </View>
+
+      <View accessibilityRole="tablist" style={styles.segments}>
+        {PERIODES_CLIENT.map((p) => (
+          <Pressable
+            key={p.cle}
+            accessibilityRole="tab"
+            {...etatA11y({ selected: periode === p.cle }, 'tab')}
+            onPress={() => setPeriode(p.cle)}
+            style={[styles.segment, periode === p.cle && styles.segmentActif]}
+          >
+            <Text style={[styles.segmentTexte, periode === p.cle && { color: couleurs.blanc }]}>{p.libelle}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.navigation}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Période précédente" onPress={() => setAncre(decaler(periode, ancre, -1))} style={styles.fleche}>
+          <ChevronLeft size={20} color={couleurs.texte} />
+        </Pressable>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.periode} aria-live="polite">
+            {f.titre}
+          </Text>
+          {f.fin < aujourdhui && (
+            <Pressable accessibilityRole="button" onPress={() => setAncre(aujourdhui)} hitSlop={8}>
+              <Text style={styles.lien}>Revenir à aujourd’hui</Text>
+            </Pressable>
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Période suivante"
+          {...etatA11y({ disabled: !avancer })}
+          disabled={!avancer}
+          onPress={() => setAncre(decaler(periode, ancre, 1))}
+          style={[styles.fleche, !avancer && { opacity: 0.35 }]}
+        >
+          <ChevronRight size={20} color={couleurs.texte} />
+        </Pressable>
+      </View>
+
+      {/* Une seule ligne d'exercices qu'on fait défiler : la courbe reste visible sans descendre. */}
+      {series.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace(2), paddingRight: espace(4) }} style={{ marginRight: -espace(4) }}>
+          {series.map((s) => (
+            <Puce key={s.exerciceId} libelle={s.nom} actif={s.exerciceId === serie.exerciceId} onPress={() => setChoix(s.exerciceId)} />
+          ))}
+        </ScrollView>
+      )}
+
+      <Carte>
+        <Text style={styles.nom}>{serie.nom}</Text>
+        {dedans.length ? (
+          <>
+            <Text style={styles.libelle}>{serie.libelle} sur la période</Text>
+            <Text style={styles.grand}>
+              {formaterNombre(meilleur)} <Text style={styles.unite}>{serie.unite}</Text>
+            </Text>
+            {ecart !== undefined && (
+              <Text style={[styles.ecart, { color: ecart > 0 ? couleurs.vert : couleurs.texteDoux }]}>
+                {signeForce(ecart, serie.unite) === '='
+                  ? 'Stable par rapport à la fois d’avant'
+                  : `${signeForce(ecart, serie.unite)} ${avant ? 'par rapport à la fois d’avant' : 'depuis le début de la période'}`}
+              </Text>
+            )}
+            <Courbe points={dedans} unite={serie.unite} libelle={`${serie.nom}, ${serie.libelle}`} couleur={BLEU.accent} />
+          </>
+        ) : (
+          <Texte doux>
+            Pas fait sur cette période.
+            {avant ? ` Dernière fois le ${dateCourte(avant.date)} : ${formaterNombre(avant.valeur)} ${serie.unite}.` : ''}
+          </Texte>
+        )}
+        <View style={styles.depuis}>
+          <Texte style={{ fontSize: 14 }}>{phraseProgres(serie, debut, dateCourte)}</Texte>
+        </View>
+      </Carte>
+      <Texte doux style={{ fontSize: 13 }}>
+        Chaque point, c’est ta meilleure série du jour. Touche un point pour voir sa valeur.
+      </Texte>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bandeau: { borderRadius: 22, padding: 18, gap: 4, backgroundColor: BLEU.fonce },
+  kicker: { fontFamily: polices.texteGras, fontSize: 12, letterSpacing: 1.5, textTransform: 'uppercase', color: 'rgba(255,255,255,0.85)' },
+  chiffre: { fontFamily: polices.titre, fontSize: 44, lineHeight: 46, color: couleurs.blanc, letterSpacing: 1 },
+  bandeauTexte: { fontFamily: polices.texte, fontSize: 14, color: 'rgba(255,255,255,0.92)' },
+  segments: { flexDirection: 'row', backgroundColor: couleurs.discret, borderRadius: 14, padding: 4, gap: 4 },
+  segment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  segmentActif: { backgroundColor: BLEU.fonce },
+  segmentTexte: { fontFamily: polices.texteGras, fontSize: 13, color: couleurs.texte },
+  navigation: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fleche: { width: 44, height: 44, borderRadius: 12, backgroundColor: couleurs.carte, borderWidth: 1, borderColor: couleurs.bordure, alignItems: 'center', justifyContent: 'center' },
+  periode: { fontFamily: polices.texteGras, fontSize: 16, color: couleurs.texte, textAlign: 'center' },
+  lien: { fontFamily: polices.texteMoyen, fontSize: 13, color: BLEU.fonce, marginTop: 2 },
+  nom: { fontFamily: polices.texteGras, fontSize: 18, color: couleurs.texte },
+  libelle: { fontFamily: polices.texteGras, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: couleurs.texteDoux },
+  grand: { fontFamily: polices.titre, fontSize: 40, lineHeight: 44, color: BLEU.fonce, letterSpacing: 1 },
+  unite: { fontFamily: polices.texteGras, fontSize: 18, color: BLEU.fonce },
+  ecart: { fontFamily: polices.texteGras, fontSize: 14 },
+  depuis: { backgroundColor: BLEU.clair, borderRadius: 14, padding: 12 },
+});
