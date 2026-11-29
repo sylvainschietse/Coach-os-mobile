@@ -431,7 +431,7 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
         await db.from('mensurations').select('*').eq('client_id', clientId).order('date', { ascending: false }),
       ) as Record<string, unknown>[];
       return lignes.map((l) => {
-        const m: Mensuration = { id: l.id as string, clientId: l.client_id as string, date: l.date as string, note: sansNull(l.note as string | null) };
+        const m: Mensuration = { id: l.id as string, clientId: l.client_id as string, date: l.date as string, note: sansNull(l.note as string | null), envoiId: sansNull(l.envoi_id as string | null) };
         for (const [cle, colonne] of Object.entries(MENSURATION)) m[cle as keyof typeof MENSURATION] = nombre(l[colonne]);
         return m;
       });
@@ -439,6 +439,7 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
 
     async ajouterMensuration(m) {
       const ligne: Record<string, unknown> = { id: m.id, client_id: m.clientId, date: m.date, note: m.note ?? null };
+      if (m.envoiId) ligne.envoi_id = m.envoiId;
       for (const [cle, colonne] of Object.entries(MENSURATION)) ligne[colonne] = m[cle as keyof typeof MENSURATION] ?? null;
       echec(await db.from('mensurations').upsert(ligne));
     },

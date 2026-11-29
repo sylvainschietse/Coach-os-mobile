@@ -196,6 +196,8 @@ export interface Mensuration {
   tourBrasCm?: number;
   tourCuisseCm?: number;
   note?: string;
+  /** Mesure ajoutée toute seule : « balance:2026-11-29 » (balance connectée), « nutrition:… » (poids du profil). Vide : saisie à la main. */
+  envoiId?: string;
 }
 
 export type UniteRecord = 'kg' | 'reps' | 's' | 'm' | 'cal';

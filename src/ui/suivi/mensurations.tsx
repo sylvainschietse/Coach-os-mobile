@@ -5,6 +5,7 @@ import { depot } from '@/data';
 import { alimentation } from '@/data/alimentation';
 import { jourLocal } from '@/domain/crm';
 import { formaterDate, lireDate } from '@/domain/programmes';
+import { estDeLaBalance } from '@/domain/balance';
 import { CHAMPS_MENSURATIONS, erreursMensuration, erreursTaille, evolution, formaterNombre, imc, lireNombre } from '@/domain/suivi';
 import type { Mensuration } from '@/domain/types';
 import { nouvelId } from '@/lib/identifiant';
@@ -12,6 +13,7 @@ import { useCharger } from '@/lib/useCharger';
 
 import { Bouton, Carte, Chargement, ChampTexte, Erreur, Puce, Puces, SousTitre, Texte } from '../composants';
 import { couleurs, espace, polices } from '../theme';
+import { BalanceConnectee } from './balance';
 import { Courbe } from './courbe';
 
 const signe = (n: number) => (n > 0 ? `+${formaterNombre(n)}` : formaterNombre(n));
@@ -139,7 +141,14 @@ function Ligne({ m, onSupprime }: { m: Mensuration; onSupprime: () => void }) {
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: couleurs.bordure, paddingTop: espace(2), gap: espace(1) }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Texte style={{ fontWeight: '600' }}>{formaterDate(m.date)}</Texte>
+        <Texte style={{ fontWeight: '600' }}>
+          {formaterDate(m.date)}
+          {estDeLaBalance(m) && (
+            <Texte doux style={{ fontSize: 13, fontWeight: '400' }}>
+              {'  '}· balance connectée
+            </Texte>
+          )}
+        </Texte>
         {!confirmer ? (
           <Pressable accessibilityRole="button" onPress={() => setConfirmer(true)} hitSlop={8}>
             <Texte doux style={{ fontSize: 13 }}>
@@ -207,6 +216,7 @@ export function Mensurations({ clientId, saisie = true, parCoach }: { clientId: 
   return (
     <View style={{ gap: espace(4) }}>
       <Taille clientId={clientId} saisie={saisie && !parCoach} poidsKg={donnee ? evolution(donnee, 'poidsKg')?.dernier.valeur : undefined} />
+      {saisie && !parCoach && <BalanceConnectee clientId={clientId} onSynchro={recharger} />}
       {saisie && <Saisie clientId={clientId} onAjoute={recharger} parCoach={parCoach} />}
       {erreur && <Erreur message={erreur} />}
       {!donnee && !erreur && <Chargement />}

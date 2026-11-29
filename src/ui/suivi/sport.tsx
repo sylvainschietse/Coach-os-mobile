@@ -42,6 +42,8 @@ const LIBELLES_ACCES: Record<string, string> = {
   TotalCaloriesBurned: 'calories',
   Steps: 'pas',
   SleepSession: 'sommeil',
+  Weight: 'poids',
+  BodyFat: 'masse grasse',
 };
 const parAppli = (r: Record<string, number>, unite: (n: number) => string) => {
   const l = Object.entries(r).sort((a, b) => b[1] - a[1]);

@@ -32,7 +32,9 @@
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_TOTAL_CALORIES_BURNED",
         "android.permission.health.READ_STEPS",
-        "android.permission.health.READ_SLEEP"
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_BODY_FAT"
       ]
     },
     "web": {
@@ -104,7 +106,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "CoachGo lit tes entraînements (machines Technogym, montre, applis de sport) pour que ton coach suive tes séances et adapte ton programme.",
+          "NSHealthShareUsageDescription": "CoachGo lit tes entraînements (machines Technogym, montre, applis de sport) et les pesées de ta balance connectée (poids, masse grasse, tour de taille) pour que ton coach suive tes séances et tes mesures.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }
