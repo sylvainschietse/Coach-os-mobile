@@ -3,10 +3,11 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChefHat, ChevronLeft, ChevronRight, Flame, Leaf, Plus, RefreshCw, Replace, ShoppingBasket, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, Flame, Leaf, MessageCircle, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
-import { ActivityIndicator, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { nutrition, type DonneesNutrition } from '@/data/nutrition';
 import { IDS_PAR_TITRE, PHOTOS_RECETTES } from '@/data/nutrition/photos-recettes';
@@ -42,11 +43,13 @@ import {
   type Slot,
   type Swap,
 } from '@/domain/nutrition/recettes';
+import { cocheesValides, lireCochees, texteListeCourses } from '@/domain/nutrition/courses';
 import { alternativesRepas } from '@/domain/nutrition/remplacement';
 import { totalJour, type PlanRepas } from '@/domain/plan-repas';
 import type { MomentRepas } from '@/domain/types';
 import { brouillonsOuverts, demanderSortie, ecrireBrouillon, lireBrouillon } from '@/lib/brouillon';
 import { nouvelId } from '@/lib/identifiant';
+import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { roleWeb } from '@/lib/role-web';
 
 import { BoutonContour, Selecteur } from '../coque';
@@ -647,7 +650,16 @@ export function Planificateur({
                   desactive={!(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
                   onPress={() => setShowList(!showList)}
                 />
-                {showList && <Courses plan={semaineCourses} formats={formats} onFormats={changerFormats} horsCatalogue={duCoach?.horsCatalogue ?? []} />}
+                {showList && (
+                  <Courses
+                    plan={semaineCourses}
+                    formats={formats}
+                    onFormats={changerFormats}
+                    horsCatalogue={duCoach?.horsCatalogue ?? []}
+                    semaine={week}
+                    cleCochees={`coachos-courses-cochees:${data.profilId}:${week}`}
+                  />
+                )}
               </>
             )
           )}
@@ -951,13 +963,43 @@ function Courses({
   formats,
   onFormats,
   horsCatalogue,
+  semaine,
+  cleCochees,
 }: {
   plan: Plan;
   formats: Record<string, number>;
   onFormats: (f: Record<string, number>) => void;
   horsCatalogue: string[];
+  semaine: string;
+  cleCochees: string;
 }) {
   const items = grocery(plan, formats);
+  // Articles déjà dans le panier : gardés sur le téléphone, semaine par semaine.
+  const [enregistrees, setEnregistrees] = useState<{ cle: string; liste: string[] }>({ cle: '', liste: [] });
+  const [copie, setCopie] = useState(false);
+  useEffect(() => {
+    let actif = true;
+    AsyncStorage.getItem(cleCochees)
+      .then((brut) => actif && setEnregistrees({ cle: cleCochees, liste: lireCochees(brut) }))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [cleCochees]);
+  // Semaine changée : les cases de l'ancienne semaine ne s'affichent pas le temps de lire la nouvelle.
+  const cochees = cocheesValides(items, enregistrees.cle === cleCochees ? enregistrees.liste : []);
+  const pris = new Set(cochees);
+  const changerCochees = (suivantes: string[]) => {
+    setEnregistrees({ cle: cleCochees, liste: suivantes });
+    AsyncStorage.setItem(cleCochees, JSON.stringify(suivantes)).catch(() => {});
+  };
+  const basculer = (cle: string) => changerCochees(pris.has(cle) ? cochees.filter((c) => c !== cle) : [...cochees, cle]);
+  const message = texteListeCourses(items, cochees, semaine);
+  const copier = async () => {
+    await Clipboard.setStringAsync(message);
+    setCopie(true);
+    setTimeout(() => setCopie(false), 2500);
+  };
   const champ = (libelle: string, cle: string, defaut: number, ok: (n: number) => boolean) => (
     <Format libelle={libelle} valeur={formats[cle] || defaut} onChange={(n) => ok(n) && onFormats({ ...formats, [cle]: n })} />
   );
@@ -973,13 +1015,65 @@ function Courses({
           Non comptées dans la liste, faute de fiche détaillée : {horsCatalogue.join(', ')}.
         </Text>
       )}
+      {items.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ flexGrow: 1 }}>
+              <Action variante="contour" icone={MessageCircle} libelle="Envoyer par WhatsApp" onPress={() => void ouvrirLien(`https://wa.me/?text=${encodeURIComponent(message)}`)} />
+            </View>
+            <View style={{ flexGrow: 1 }}>
+              {Platform.OS !== 'web' ? (
+                <Action variante="contour" icone={Send} libelle="Envoyer par SMS ou autre…" onPress={() => void Share.share({ message })} />
+              ) : (
+                <Action variante="contour" icone={copie ? Check : Send} libelle={copie ? 'Liste copiée' : 'Copier la liste'} onPress={() => void copier()} />
+              )}
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <Text style={doux} accessibilityLiveRegion="polite">
+              {cochees.length ? `${cochees.length} sur ${items.length} dans le panier` : 'Coche les articles au fur et à mesure de tes achats.'}
+            </Text>
+            {cochees.length > 0 && <Action variante="fantome" petit libelle="Tout décocher" onPress={() => changerCochees([])} />}
+          </View>
+        </View>
+      )}
       <View>
         {items.map((i, n) => (
-          <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-              <Text style={[ts.titreChamp, { flexShrink: 1 }]}>{i.label}</Text>
-              <Text style={{ maxWidth: '55%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge }}>{i.purchase}</Text>
-            </View>
+          <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4, opacity: pris.has(i.key) ? 0.55 : 1 }}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${i.label}, ${i.purchase}`}
+              {...etatA11y({ checked: pris.has(i.key) })}
+              onPress={() => basculer(i.key)}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minHeight: 32 }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 }}>
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    marginTop: 1,
+                    borderRadius: 6,
+                    borderWidth: 1.5,
+                    borderColor: pris.has(i.key) ? couleurs.rouge : couleurs.saisie,
+                    backgroundColor: pris.has(i.key) ? couleurs.rouge : couleurs.carte,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {pris.has(i.key) && <Check size={14} color={couleurs.blanc} />}
+                </View>
+                <Text style={[ts.titreChamp, { flexShrink: 1 }, pris.has(i.key) && { textDecorationLine: 'line-through' }]}>{i.label}</Text>
+              </View>
+              <Text
+                style={[
+                  { maxWidth: '50%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge },
+                  pris.has(i.key) && { textDecorationLine: 'line-through' },
+                ]}
+              >
+                {i.purchase}
+              </Text>
+            </Pressable>
             <Text style={doux}>Besoin total : {i.needed}</Text>
             <Repliable resume={<Text style={doux}>Détail par recette et format d’achat</Text>}>
               <View style={{ gap: 4 }}>
