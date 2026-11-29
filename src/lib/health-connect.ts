@@ -1,4 +1,4 @@
-// Lecture de Health Connect (Android) : séances de sport, pas et sommeil.
+// Lecture de Health Connect (Android) : séances de sport, pas, sommeil et pesées de la balance connectée.
 // Garmin Connect, Strava, Samsung Health, Google Fit… y déposent leurs données ; on ne fait que lire, avec l'accord du client.
 // Le module natif est chargé à la demande : sur le web, sur iPhone ou sur une ancienne version de l'APK, tout renvoie « indisponible ».
 
@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import type * as HC from 'react-native-health-connect';
 
 import { aImporter, heuresDeSommeil, qualiteDeSommeil, heureParis, plageJourParis, sportHealthConnect, titreHealthConnect, type NouvelleActivite, type PeriodeSommeil } from '@/domain/activites';
+import type { Pesee } from '@/domain/balance';
 import { ajouterJours } from '@/domain/entrainement';
 
 type Module = typeof HC;
@@ -52,7 +53,10 @@ async function initialiser(hc: Module) {
 
 /** Tout ce que CoachGo lit. Les mêmes lignes sont déclarées dans app.json (android.permissions). */
 const LECTURES = ['ExerciseSession', 'Distance', 'ElevationGained', 'HeartRate', 'TotalCaloriesBurned', 'Steps', 'SleepSession'] as const;
-type Lecture = (typeof LECTURES)[number];
+/** Balance connectée (Renpho Health, Withings, Xiaomi…) : demandée à part, depuis Mesures. */
+const LECTURES_BALANCE = ['Weight', 'BodyFat'] as const;
+type Lecture = (typeof LECTURES)[number] | (typeof LECTURES_BALANCE)[number];
+const TOUTES: readonly Lecture[] = [...LECTURES, ...LECTURES_BALANCE];
 
 /** Demande l'accès (fenêtre de Health Connect) et renvoie les types accordés. */
 export async function demanderAcces(): Promise<Lecture[]> {
@@ -74,7 +78,15 @@ export async function accesAccordes(): Promise<Lecture[]> {
 }
 
 function accesDepuis(liste: { accessType: string; recordType?: string }[]) {
-  return LECTURES.filter((t) => liste.some((p) => p.accessType === 'read' && p.recordType === t));
+  return TOUTES.filter((t) => liste.some((p) => p.accessType === 'read' && p.recordType === t));
+}
+
+/** Demande l'accès au poids et à la masse grasse. Renvoie vrai si au moins le poids est accordé. */
+export async function demanderAccesBalance(): Promise<boolean> {
+  const hc = charger();
+  if (!hc || !(await initialiser(hc))) return false;
+  const accordees = await hc.requestPermission(LECTURES_BALANCE.map((recordType) => ({ accessType: 'read' as const, recordType })));
+  return accesDepuis(accordees).includes('Weight');
 }
 
 /** Ouvre les réglages de Health Connect (pour retirer l'accès ou choisir les applis sources). */
@@ -215,4 +227,20 @@ export async function diagnostiquer(): Promise<DiagnosticHealthConnect> {
     d.erreur = e instanceof Error ? e.message : String(e);
   }
   return d;
+}
+
+/** Pesées depuis `depuis` (ISO) : poids et masse grasse, chacun avec son heure. */
+export async function lirePesees(depuis: string): Promise<Pesee[]> {
+  const hc = await accesPret(['Weight']);
+  if (!hc) return [];
+  const accordes = await accesAccordes();
+  const plage = { timeRangeFilter: { operator: 'between' as const, startTime: depuis, endTime: new Date().toISOString() }, pageSize: 1000 };
+  const [poids, gras] = await Promise.all([
+    hc.readRecords('Weight', plage).then((r) => r.records),
+    accordes.includes('BodyFat') ? hc.readRecords('BodyFat', plage).then((r) => r.records).catch(() => []) : Promise.resolve([]),
+  ]);
+  return [
+    ...poids.map((p) => ({ instant: p.time, poidsKg: p.weight.inKilograms })),
+    ...gras.map((g) => ({ instant: g.time, masseGrassePct: g.percentage })),
+  ];
 }

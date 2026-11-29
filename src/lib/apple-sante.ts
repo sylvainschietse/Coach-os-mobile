@@ -1,4 +1,4 @@
-// Lecture d'Apple Santé (iPhone) : séances de sport seulement. L'appli Technogym, Garmin Connect, Strava, la montre Apple…
+// Lecture d'Apple Santé (iPhone) : séances de sport et pesées de la balance connectée. L'appli Technogym, Garmin Connect, Strava, la montre Apple…
 // y déposent leurs séances ; on ne fait que lire, avec l'accord du client.
 // Le module natif est chargé à la demande : sur Android, sur le web ou sur une ancienne version de l'appli, tout renvoie « indisponible ».
 
@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import type * as HK from '@kingstinct/react-native-healthkit';
 
 import { aImporter, sportAppleSante, titreAppleSante, type NouvelleActivite } from '@/domain/activites';
+import type { Pesee } from '@/domain/balance';
 
 type Module = typeof HK;
 let module: Module | null | undefined;
@@ -91,4 +92,50 @@ export async function lireSeances(depuis: string): Promise<NouvelleActivite[]> {
     });
   }
   return sortie;
+}
+
+// ---------- Balance connectée ----------
+// Renpho Health, Withings, Eufy, Xiaomi… écrivent le poids et la masse grasse dans Apple Santé. Question posée à part :
+// le client peut partager sa balance sans partager ses séances, et inversement.
+
+const LECTURES_BALANCE = ['HKQuantityTypeIdentifierBodyMass', 'HKQuantityTypeIdentifierBodyFatPercentage', 'HKQuantityTypeIdentifierWaistCircumference'] as const;
+
+export async function questionBalanceDejaPosee(): Promise<boolean> {
+  const hk = charger();
+  if (!hk) return false;
+  try {
+    const s = await hk.getRequestStatusForAuthorization({ toRead: [...LECTURES_BALANCE] });
+    return s === hk.AuthorizationRequestStatus.unnecessary;
+  } catch {
+    return false;
+  }
+}
+
+export async function demanderAccesBalance(): Promise<boolean> {
+  const hk = charger();
+  if (!hk) return false;
+  await hk.requestAuthorization({ toRead: [...LECTURES_BALANCE] });
+  return questionBalanceDejaPosee();
+}
+
+/** Pesées depuis `depuis` (ISO) : poids, masse grasse et tour de taille, chacun avec son heure. */
+export async function lirePesees(depuis: string): Promise<Pesee[]> {
+  const hk = charger();
+  if (!hk || !(await questionBalanceDejaPosee())) return [];
+  const filtre = { date: { startDate: new Date(depuis), endDate: new Date() } };
+  const lire = async <T extends (typeof LECTURES_BALANCE)[number]>(type: T, unit: string) =>
+    // L'unité est vérifiée par l'iPhone ; son typage exact dépend du type lu.
+    hk.queryQuantitySamples(type, { limit: 1000, ascending: true, filter: filtre, unit: unit as any }).catch(() => []);
+  const [poids, gras, taille] = await Promise.all([
+    lire('HKQuantityTypeIdentifierBodyMass', 'kg'),
+    lire('HKQuantityTypeIdentifierBodyFatPercentage', '%'),
+    lire('HKQuantityTypeIdentifierWaistCircumference', 'cm'),
+  ]);
+  const instant = (d: Date | string | number) => new Date(d).toISOString();
+  return [
+    ...poids.map((s) => ({ instant: instant(s.startDate), poidsKg: s.quantity })),
+    // Apple Santé range les pourcentages entre 0 et 1.
+    ...gras.map((s) => ({ instant: instant(s.startDate), masseGrassePct: s.quantity <= 1 ? s.quantity * 100 : s.quantity })),
+    ...taille.map((s) => ({ instant: instant(s.startDate), tourTailleCm: s.quantity })),
+  ];
 }
