@@ -1,6 +1,7 @@
 // Messagerie coach-client : le fil d'un client, avec texte, photos, vidéos et vocaux.
 // Côté client : les horaires de réponse du coach en haut, et ses vidéos corrigées du mois.
-// Côté coach : le même fil dans la fiche du client, avec le décompte des vidéos à facturer.
+// Côté coach : le même fil dans la fiche du client, avec le décompte des vidéos à facturer, et des réponses
+// rapides sous les photos d'assiette que le client lui envoie depuis sa nutrition.
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { router } from 'expo-router';
@@ -12,6 +13,7 @@ import { messagerie, ecouterMessages, type CompteVideos, type FichierMedia } fro
 import { HORAIRES_PAR_DEFAUT } from '@/data/profil-coach';
 import { bilanVideos, TARIFS } from '@/domain/abonnements';
 import { genrePiece, heureMessage, MAX_TEXTE, verifierPiece, type Auteur, type Message } from '@/domain/messagerie';
+import { assiettesSansRetour, REPONSES_RAPIDES, texteRetour } from '@/domain/retour-assiette';
 import { dureeLisible } from '@/domain/videos-mouvement';
 import { messageErreur, useCharger } from '@/lib/useCharger';
 
@@ -86,7 +88,63 @@ function PhotoMessage({ chemin }: { chemin: string }) {
   );
 }
 
-function Bulle({ m, moi, maintenant, dernierLu, onRetirer }: { m: Message; moi: Auteur; maintenant: Date; dernierLu: boolean; onRetirer: () => void }) {
+/** Coach : une réponse en un geste sous une photo d'assiette encore sans retour. */
+function ReponsesRapides({ clientId, onEnvoye }: { clientId: string; onEnvoye: () => void }) {
+  const [envoi, setEnvoi] = useState<string>();
+  const [erreur, setErreur] = useState('');
+  const repondre = async (r: string) => {
+    if (envoi) return;
+    setEnvoi(r);
+    setErreur('');
+    try {
+      await messagerie.envoyer(clientId, 'coach', texteRetour(r), undefined);
+      onEnvoye();
+    } catch (e) {
+      setErreur(messageErreur(e));
+    }
+    setEnvoi(undefined);
+  };
+  return (
+    <View style={{ gap: 6, maxWidth: 320 }}>
+      <Text style={[ts.doux, { fontSize: 12 }]}>Ton retour en un geste :</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {REPONSES_RAPIDES.map((r) => (
+          <Pressable
+            key={r}
+            accessibilityRole="button"
+            accessibilityLabel={`Répondre : ${r}`}
+            disabled={!!envoi}
+            onPress={() => repondre(r)}
+            style={[styles.reponseRapide, !!envoi && envoi !== r && { opacity: 0.4 }]}
+          >
+            {envoi === r ? <ActivityIndicator size="small" color={couleurs.texteDoux} /> : <Text style={styles.reponseRapideTexte}>{r}</Text>}
+          </Pressable>
+        ))}
+      </View>
+      {!!erreur && (
+        <Text accessibilityRole="alert" style={[ts.erreur, { fontSize: 13 }]}>
+          {erreur}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function Bulle({
+  m,
+  moi,
+  maintenant,
+  dernierLu,
+  onRetirer,
+  retourAssiette,
+}: {
+  m: Message;
+  moi: Auteur;
+  maintenant: Date;
+  dernierLu: boolean;
+  onRetirer: () => void;
+  retourAssiette?: ReactNode;
+}) {
   const mien = m.auteur === moi;
   const [actions, setActions] = useState(false);
   const genre = genrePiece(m.pieceType);
@@ -113,6 +171,7 @@ function Bulle({ m, moi, maintenant, dernierLu, onRetirer }: { m: Message; moi: 
         {heureMessage(m.creeLe, maintenant)}
         {mien && dernierLu && m.luLe ? ' · Lu' : ''}
       </Text>
+      {retourAssiette}
       {actions && (
         <Ligne>
           <Action petit variante="fantome" icone={Trash2} libelle="Retirer ce message" onPress={onRetirer} />
@@ -282,6 +341,7 @@ export function Conversation({ clientId, moi, nomAutre, horaires, pleinEcran }: 
   const maintenant = new Date();
   const liste = fil.donnee ?? [];
   const dernierMien = [...liste].reverse().find((m) => m.auteur === moi);
+  const sansRetour = moi === 'coach' ? assiettesSansRetour(liste) : new Set<string>();
   const retirer = async (m: Message) => {
     try {
       await messagerie.retirer(m);
@@ -322,7 +382,15 @@ export function Conversation({ clientId, moi, nomAutre, horaires, pleinEcran }: 
   ) : (
     <View style={{ gap: espace(3) }}>
       {liste.map((m) => (
-        <Bulle key={m.id} m={m} moi={moi} maintenant={maintenant} dernierLu={m.id === dernierMien?.id} onRetirer={() => retirer(m)} />
+        <Bulle
+          key={m.id}
+          m={m}
+          moi={moi}
+          maintenant={maintenant}
+          dernierLu={m.id === dernierMien?.id}
+          onRetirer={() => retirer(m)}
+          retourAssiette={sansRetour.has(m.id) ? <ReponsesRapides clientId={clientId} onEnvoye={rechargerTout} /> : undefined}
+        />
       ))}
     </View>
   );
@@ -435,6 +503,8 @@ const styles = StyleSheet.create({
   bulle: { maxWidth: '85%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, gap: 6 },
   bulleMienne: { backgroundColor: couleurs.rouge, borderBottomRightRadius: 4 },
   bulleAutre: { backgroundColor: couleurs.carte, borderWidth: 1, borderColor: couleurs.bordure, borderBottomLeftRadius: 4 },
+  reponseRapide: { minHeight: 36, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte, justifyContent: 'center' },
+  reponseRapideTexte: { fontFamily: polices.texte, fontSize: 13, color: couleurs.texte },
   texteBulle: { fontFamily: polices.texte, fontSize: 15, lineHeight: 21, color: couleurs.texte },
   heure: { fontFamily: polices.texte, fontSize: 12, color: couleurs.texteDoux, marginHorizontal: 4 },
   photo: { width: 220, height: 220, borderRadius: 10, backgroundColor: couleurs.discret },

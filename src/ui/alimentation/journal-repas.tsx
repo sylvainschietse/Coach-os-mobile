@@ -160,6 +160,7 @@ export function JournalRepas({ clientId, saisie, coachId }: { clientId: string; 
           )}
           {saisie && ajout?.moment === m.cle && ajout.mode === 'photo' && (
             <PhotoRepas
+              au={m.au}
               onFermer={() => setAjout(undefined)}
               onValider={(aliments) =>
                 ajouter(

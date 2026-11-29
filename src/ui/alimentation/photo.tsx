@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
@@ -5,32 +6,54 @@ import { Image, Pressable, View } from 'react-native';
 
 import { alimentation, type EstimationPhoto } from '@/data/alimentation';
 import { consentements } from '@/data/consentement';
+import { messagerie } from '@/data/messagerie';
 import { useSession } from '@/data/session';
 import { additionner, macrosPour } from '@/domain/alimentation';
 import { lireNombre } from '@/domain/suivi';
+import { texteAssiette } from '@/domain/retour-assiette';
 import type { Ingredient } from '@/domain/types';
 
 import { Bouton, Chargement, ChampTexte, Erreur, Texte } from '../composants';
+import { CaseSelection } from '../entrainement/commun';
+import { lireLocal } from '../entrainement/videos-mouvement';
 import { couleurs, espace } from '../theme';
 import { LigneMacros } from './commun';
 
 type Ligne = EstimationPhoto['aliments'][number] & { quantite: string };
 
 const CONFIANCE = { haute: 'sûr', moyenne: 'à vérifier', basse: 'incertain' } as const;
+/** Le dernier choix « envoyer à mon coach » est gardé sur l'appareil. */
+const CLE_PARTAGE = 'coachos.assiette.envoyer-au-coach';
 
 /**
  * Photo du repas : Claude estime les aliments et les quantités, le client corrige avant d'enregistrer.
  * L'image est réduite sur le téléphone, envoyée une fois pour l'analyse, et n'est pas gardée.
+ * Côté client, une case permet aussi d'envoyer la photo au coach dans la messagerie, pour qu'il la commente :
+ * elle n'est gardée que dans ce cas, comme toute photo de la messagerie.
+ * `au` : le repas visé (« au déjeuner »), repris dans le message au coach.
  */
 export function PhotoRepas({
   onValider,
   onFermer,
   libelleValider = 'Ajouter au repas',
+  au,
 }: {
   onValider: (aliments: Omit<Ingredient, 'contient'>[]) => void;
   onFermer: () => void;
   libelleValider?: string;
+  au?: string;
 }) {
+  const { profil } = useSession();
+  const clientId = profil?.role === 'client' ? profil.clientId : undefined;
+  const [partager, setPartager] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(CLE_PARTAGE).then((v) => setPartager(v === 'oui'), () => undefined);
+  }, []);
+  const choisirPartage = (v: boolean) => {
+    setPartager(v);
+    AsyncStorage.setItem(CLE_PARTAGE, v ? 'oui' : 'non').catch(() => undefined);
+  };
   const [apercu, setApercu] = useState<string>();
   const [lignes, setLignes] = useState<Ligne[]>();
   const [remarque, setRemarque] = useState<string>();
@@ -68,6 +91,25 @@ export function PhotoRepas({
     const q = lireNombre(l.quantite);
     return q && q > 0 ? [{ nom: l.nom, quantiteG: q, kcal: l.kcal, proteines: l.proteines, glucides: l.glucides, lipides: l.lipides }] : [];
   });
+  const envoyerAuCoach = !!clientId && partager && !!apercu;
+
+  async function valider() {
+    if (envoyerAuCoach && clientId && apercu) {
+      setEnvoi(true);
+      setErreur(undefined);
+      try {
+        const kcal = additionner(valides.map((v) => macrosPour(v, v.quantiteG))).kcal;
+        await messagerie.envoyer(clientId, 'client', texteAssiette(au, valides, kcal), await lireLocal(apercu, 'image/jpeg'));
+      } catch (e) {
+        setEnvoi(false);
+        return setErreur(
+          `${e instanceof Error ? e.message : 'La photo n’est pas partie.'} Rien n’est encore ajouté : réessaie, ou décoche l’envoi au coach.`,
+        );
+      }
+      setEnvoi(false);
+    }
+    onValider(valides);
+  }
 
   if (accordIa.refuse) {
     return (
@@ -130,7 +172,21 @@ export function PhotoRepas({
               <LigneMacros m={additionner(valides.map((v) => macrosPour(v, v.quantiteG)))} />
             </>
           )}
-          <Bouton libelle={libelleValider} onPress={() => onValider(valides)} desactive={valides.length === 0} />
+          {clientId && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(1) }}>
+              <CaseSelection nom="Envoyer aussi la photo à mon coach" valeur={partager} desactive={envoi} onChange={choisirPartage} />
+              <Pressable accessible={false} onPress={() => !envoi && choisirPartage(!partager)} style={{ flex: 1 }}>
+                <Texte style={{ fontSize: 14 }}>Envoyer aussi la photo à mon coach</Texte>
+                <Texte doux style={{ fontSize: 12 }}>Elle arrive dans tes messages et ton coach peut te faire un retour.</Texte>
+              </Pressable>
+            </View>
+          )}
+          <Bouton
+            libelle={envoyerAuCoach ? `${libelleValider} et envoyer` : libelleValider}
+            onPress={valider}
+            chargement={envoi}
+            desactive={valides.length === 0}
+          />
           <Bouton variante="discret" libelle="Reprendre une photo" onPress={() => (setLignes(undefined), setApercu(undefined))} />
         </>
       )}

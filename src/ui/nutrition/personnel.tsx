@@ -607,7 +607,10 @@ export function PersonnelNutrition({ data, vue, coach = false }: { data: Donnees
         >
           <Selecteur libelle="Repas" options={mealNames.map((x) => ({ cle: x, libelle: x }))} valeur={meal} onChange={setMeal} />
           <Etat erreur={error || undefined} />
-          <PhotoRepas libelleValider={meal === 'Collation' ? 'Ajouter à la collation' : `Ajouter au ${meal.toLowerCase()}`} onValider={ajouterPhoto} onFermer={() => setPhotoOpen(false)} />
+          <PhotoRepas
+            au={meal === 'Collation' ? 'à la collation' : `au ${meal.toLowerCase()}`}
+            libelleValider={meal === 'Collation' ? 'Ajouter à la collation' : `Ajouter au ${meal.toLowerCase()}`}
+            onValider={ajouterPhoto} onFermer={() => setPhotoOpen(false)} />
         </Modale>
       )}
       {foodOpen && (
