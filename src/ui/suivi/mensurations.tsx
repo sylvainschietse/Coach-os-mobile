@@ -290,7 +290,7 @@ function Evolution({ evolutions }: { evolutions: EvolutionChamp[] }) {
 
 /** Mensurations : saisie, évolution depuis la première mesure, historique. Le coach voit la même chose et peut aussi saisir (mesures prises en séance). */
 export function Mensurations({ clientId, saisie = true, parCoach }: { clientId: string; saisie?: boolean; parCoach?: boolean }) {
-  const { donnee, erreur, recharger } = useCharger(() => depot.mensurations(clientId), clientId);
+  const { donnee, erreur, recharger } = useCharger(() => depot.mensurations(clientId), `mensurations-${clientId}`);
   const evolutions = donnee
     ? CHAMPS_MENSURATIONS.flatMap((c): EvolutionChamp[] => {
         const e = evolution(donnee, c.cle);

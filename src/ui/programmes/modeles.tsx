@@ -9,7 +9,7 @@ import { espace } from '../theme';
 
 /** Les programmes modèles du coach, à attribuer à ses clients. */
 export function Modeles({ coachId }: { coachId: string }) {
-  const { donnee, erreur, recharger } = useCharger(() => depot.modeles(coachId), coachId);
+  const { donnee, erreur, recharger } = useCharger(() => depot.modeles(coachId), `programmes-modeles-${coachId}`);
   useFocusEffect(recharger);
   return (
     <View style={{ gap: espace(3) }}>

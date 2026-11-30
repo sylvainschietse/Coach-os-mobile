@@ -2,11 +2,11 @@ import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
 import { Jost_400Regular, Jost_500Medium, Jost_600SemiBold, useFonts } from '@expo-google-fonts/jost';
 import * as Notifications from 'expo-notifications';
-import { router, Stack } from 'expo-router';
+import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 
 import { envoyerEnAttente } from '@/data/file-envoi';
 import { SessionProvider, useSession } from '@/data/session';
@@ -105,6 +105,28 @@ const enTete = {
   borderBottomWidth: 2,
   borderBottomColor: couleurs.rougeMarque,
 } as const;
+
+/**
+ * Dernier filet : une erreur d'affichage non attrapée plus bas montre ce message au lieu d'un écran blanc.
+ * Expo Router l'utilise pour tous les écrans sous ce layout.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    console.error('[ErrorBoundary]', error);
+  }, [error]);
+  return (
+    <View style={{ flex: 1, backgroundColor: couleurs.fond, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }}>
+      <Text style={{ fontFamily: polices.texte, fontSize: 18, color: couleurs.texte, textAlign: 'center' }}>Cette page n’a pas pu s’afficher.</Text>
+      <Text style={{ fontFamily: polices.texte, fontSize: 15, color: couleurs.texteDoux, textAlign: 'center' }}>Réessaie, ou reviens à l’accueil.</Text>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 12, backgroundColor: couleurs.rouge, justifyContent: 'center' }}>
+        <Text style={{ fontFamily: polices.texteMoyen, fontSize: 15, color: couleurs.blanc }}>Réessayer</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={8}>
+        <Text style={{ fontFamily: polices.texte, fontSize: 15, color: couleurs.texteDoux, textDecorationLine: 'underline' }}>Revenir à l’accueil</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   useEffect(() => {

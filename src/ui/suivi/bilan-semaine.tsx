@@ -30,7 +30,7 @@ const LIBELLES_TEXTES = [
 ] as const;
 
 export function BilanSemaine({ clientId, apercu }: { clientId: string; apercu?: boolean }) {
-  const { donnee: bilans, erreur: erreurChargement, recharger } = useCharger(() => suiviHebdo.bilansClient(clientId), clientId);
+  const { donnee: bilans, erreur: erreurChargement, recharger } = useCharger(() => suiviHebdo.bilansClient(clientId), `bilans-client-${clientId}`);
   const [semaine, setSemaine] = useState(lundiCourant);
   const [form, setForm] = useState<Formulaire>(vide);
   const [envoi, setEnvoi] = useState(nouvelId);

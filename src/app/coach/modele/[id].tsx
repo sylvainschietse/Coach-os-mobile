@@ -17,7 +17,7 @@ const nouveauProgramme = (): Programme => ({ id: nouvelId(), titre: '', seances:
 const texteNombre = (n?: number) => (n === undefined ? '' : String(n));
 
 function Attribuer({ programme, coachId }: { programme: Programme; coachId: string }) {
-  const clients = useCharger(() => depot.clientsDuCoach(coachId), coachId);
+  const clients = useCharger(() => depot.clientsDuCoach(coachId), `clients-${coachId}`);
   const [client, setClient] = useState<string>();
   const [debut, setDebut] = useState('');
   const [message, setMessage] = useState<string>();
@@ -184,7 +184,7 @@ export default function ModeleProgramme() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profil } = useSession();
   const nouveau = id === 'nouveau';
-  const { donnee, erreur } = useCharger(() => (nouveau ? Promise.resolve(nouveauProgramme()) : depot.programme(id)), id);
+  const { donnee, erreur } = useCharger(() => (nouveau ? Promise.resolve(nouveauProgramme()) : depot.programme(id)), `programme-${id}`);
   if (profil?.role !== 'coach') return <Redirect href="/" />;
   return (
     <Ecran largeurMax={760}>

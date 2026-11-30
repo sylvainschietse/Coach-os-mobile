@@ -354,7 +354,7 @@ export function LigneActivite({
 
 /** `proprietaire` : le client sur son téléphone (accès Health Connect, retrait) ; sinon le coach, en lecture. */
 export function Sport({ clientId, proprietaire = true }: { clientId: string; proprietaire?: boolean }) {
-  const { donnee, erreur, recharger } = useCharger(() => activites.liste(clientId, 200), clientId);
+  const { donnee, erreur, recharger } = useCharger(() => activites.liste(clientId, 200), `activites-${clientId}`);
   const [erreurRetrait, setErreurRetrait] = useState('');
   const [modifiee, setModifiee] = useState<Activite>();
   const semaines = donnee ? totauxParSemaine(donnee, (i) => lundiDe(jourParis(i))).slice(0, 4) : [];

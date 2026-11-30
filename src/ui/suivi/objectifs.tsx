@@ -35,7 +35,7 @@ async function charger(clientId: string) {
 
 export function Objectifs({ clientId, apercu }: { clientId: string; apercu?: boolean }) {
   const cle = `coachos-goals:${clientId}`;
-  const { donnee, erreur: erreurChargement, recharger } = useCharger(() => charger(clientId), clientId);
+  const { donnee, erreur: erreurChargement, recharger } = useCharger(() => charger(clientId), `objectifs-${clientId}`);
   const [form, setForm] = useState<Formulaire>(initial);
   const [brouillons, setBrouillons] = useState<Record<string, Brouillon>>({});
   const [occupe, setOccupe] = useState(false);

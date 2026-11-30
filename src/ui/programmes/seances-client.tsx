@@ -68,7 +68,7 @@ function CarteSeance({ s, onChange }: { s: SeanceResume; onChange: () => void })
 
 /** Côté coach : les séances d'un client, et les moyens d'en créer (à la main, ou en lui attribuant un programme). */
 export function SeancesClientCoach({ clientId, coachId }: { clientId: string; coachId: string }) {
-  const seances = useCharger(() => depot.seancesDuClient(clientId), clientId);
+  const seances = useCharger(() => depot.seancesDuClient(clientId), `seances-client-${clientId}`);
   useFocusEffect(seances.recharger);
 
   return (

@@ -195,7 +195,7 @@ export default function EspaceCoach() {
   const partie: Partie = onglet === 'nutrition' || params.partie === 'recettes' ? 'recettes' : 'entrainement';
   const rubrique = RUBRIQUE_DE_L_ONGLET[onglet] ?? rubriqueDemandee;
   const coachId = profil?.role === 'coach' ? profil.coachId : '';
-  const clients = useCharger(() => depot.clientsDuCoach(coachId), coachId);
+  const clients = useCharger(() => depot.clientsDuCoach(coachId), `clients-${coachId}`);
   useFocusEffect(clients.recharger);
   useRetourAndroid(params, ecranParentCoach);
   // Le téléphone du coach reçoit une notification quand un client écrit.
