@@ -54,7 +54,7 @@ async function initialiser(hc: Module) {
 /** Tout ce que CoachGo lit. Les mêmes lignes sont déclarées dans app.json (android.permissions). */
 const LECTURES = ['ExerciseSession', 'Distance', 'ElevationGained', 'HeartRate', 'TotalCaloriesBurned', 'Steps', 'SleepSession'] as const;
 /** Balance connectée (Renpho Health, Withings, Xiaomi…) : demandée à part, depuis Mesures. */
-const LECTURES_BALANCE = ['Weight', 'BodyFat'] as const;
+const LECTURES_BALANCE = ['Weight', 'BodyFat', 'LeanBodyMass', 'BodyWaterMass', 'BoneMass', 'BasalMetabolicRate'] as const;
 type Lecture = (typeof LECTURES)[number] | (typeof LECTURES_BALANCE)[number];
 const TOUTES: readonly Lecture[] = [...LECTURES, ...LECTURES_BALANCE];
 
@@ -229,18 +229,29 @@ export async function diagnostiquer(): Promise<DiagnosticHealthConnect> {
   return d;
 }
 
-/** Pesées depuis `depuis` (ISO) : poids et masse grasse, chacun avec son heure. */
+/** Pesées depuis `depuis` (ISO) : poids, masse grasse, masse maigre, eau, os et métabolisme de base, chacun avec son heure. */
 export async function lirePesees(depuis: string): Promise<Pesee[]> {
   const hc = await accesPret(['Weight']);
   if (!hc) return [];
   const accordes = await accesAccordes();
   const plage = { timeRangeFilter: { operator: 'between' as const, startTime: depuis, endTime: new Date().toISOString() }, pageSize: 1000 };
-  const [poids, gras] = await Promise.all([
+  // Chaque type est facultatif : le client peut n'en accorder qu'une partie, et chaque balance n'envoie pas tout.
+  const lire = <T extends (typeof LECTURES_BALANCE)[number]>(t: T) =>
+    accordes.includes(t) ? hc.readRecords(t, plage).then((r) => r.records).catch(() => []) : Promise.resolve([]);
+  const [poids, gras, maigre, eau, os, metabolisme] = await Promise.all([
     hc.readRecords('Weight', plage).then((r) => r.records),
-    accordes.includes('BodyFat') ? hc.readRecords('BodyFat', plage).then((r) => r.records).catch(() => []) : Promise.resolve([]),
+    lire('BodyFat'),
+    lire('LeanBodyMass'),
+    lire('BodyWaterMass'),
+    lire('BoneMass'),
+    lire('BasalMetabolicRate'),
   ]);
   return [
     ...poids.map((p) => ({ instant: p.time, poidsKg: p.weight.inKilograms })),
     ...gras.map((g) => ({ instant: g.time, masseGrassePct: g.percentage })),
+    ...maigre.map((m) => ({ instant: m.time, masseMaigreKg: m.mass.inKilograms })),
+    ...eau.map((m) => ({ instant: m.time, eauCorporelleKg: m.mass.inKilograms })),
+    ...os.map((m) => ({ instant: m.time, masseOsseuseKg: m.mass.inKilograms })),
+    ...metabolisme.map((m) => ({ instant: m.time, metabolismeBaseKcal: m.basalMetabolicRate.inKilocaloriesPerDay })),
   ];
 }

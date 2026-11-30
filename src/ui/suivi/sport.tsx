@@ -44,6 +44,10 @@ const LIBELLES_ACCES: Record<string, string> = {
   SleepSession: 'sommeil',
   Weight: 'poids',
   BodyFat: 'masse grasse',
+  LeanBodyMass: 'masse maigre',
+  BodyWaterMass: 'eau corporelle',
+  BoneMass: 'masse osseuse',
+  BasalMetabolicRate: 'métabolisme de base',
 };
 const parAppli = (r: Record<string, number>, unite: (n: number) => string) => {
   const l = Object.entries(r).sort((a, b) => b[1] - a[1]);

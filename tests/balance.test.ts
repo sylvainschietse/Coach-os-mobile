@@ -63,4 +63,18 @@ describe('balance connectée', () => {
     expect(estDeLaBalance(profil)).toBe(false);
     expect(mensurationsDepuisBalance('c1', [{ instant: '2026-11-28T07:00:00Z', poidsKg: 72 }], [profil], id)).toEqual([]);
   });
+
+  it('masse maigre, eau, os et métabolisme de base arrivent avec la pesée', () => {
+    const r = mensurationsDepuisBalance(
+      'c1',
+      [
+        { instant: '2026-11-28T07:00:00Z', poidsKg: 72, masseMaigreKg: 56.84 },
+        { instant: '2026-11-28T07:00:01Z', eauCorporelleKg: 39.12, masseOsseuseKg: 2.94, metabolismeBaseKcal: 1579.6 },
+        { instant: '2026-11-28T07:00:02Z', masseOsseuseKg: 40 },
+      ],
+      [],
+      id,
+    );
+    expect(r[0]).toMatchObject({ poidsKg: 72, masseMaigreKg: 56.8, eauCorporelleKg: 39.1, masseOsseuseKg: 2.9, metabolismeBaseKcal: 1580 });
+  });
 });

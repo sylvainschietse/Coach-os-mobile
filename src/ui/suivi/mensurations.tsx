@@ -24,6 +24,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
   const [note, setNote] = useState('');
   const [erreurs, setErreurs] = useState<string[]>([]);
   const [enCours, setEnCours] = useState(false);
+  const [composition, setComposition] = useState(false);
 
   async function enregistrer() {
     const jour = lireDate(date);
@@ -56,7 +57,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
       </Texte>
       <ChampTexte libelle="Date" valeur={date} onChange={setDate} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace(3) }}>
-        {CHAMPS_MENSURATIONS.map((c) => (
+        {CHAMPS_MENSURATIONS.filter((c) => !c.composition || composition).map((c) => (
           <View key={c.cle} style={{ flexBasis: '46%', flexGrow: 1 }}>
             <ChampTexte
               libelle={`${c.libelle} (${c.unite})`}
@@ -67,6 +68,11 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
           </View>
         ))}
       </View>
+      <Pressable accessibilityRole="button" onPress={() => setComposition(!composition)} hitSlop={8}>
+        <Texte style={{ fontSize: 14, color: couleurs.rouge }}>
+          {composition ? 'Masquer la composition corporelle' : 'Composition corporelle (balance) : graisse viscérale, muscle, eau…'}
+        </Texte>
+      </Pressable>
       <ChampTexte libelle="Note (facultatif)" valeur={note} onChange={setNote} />
       {erreurs.length > 0 && <Erreur message={erreurs.join('\n')} />}
       <Bouton libelle="Enregistrer" onPress={enregistrer} chargement={enCours} />

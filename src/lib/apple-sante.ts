@@ -98,7 +98,12 @@ export async function lireSeances(depuis: string): Promise<NouvelleActivite[]> {
 // Renpho Health, Withings, Eufy, Xiaomi… écrivent le poids et la masse grasse dans Apple Santé. Question posée à part :
 // le client peut partager sa balance sans partager ses séances, et inversement.
 
-const LECTURES_BALANCE = ['HKQuantityTypeIdentifierBodyMass', 'HKQuantityTypeIdentifierBodyFatPercentage', 'HKQuantityTypeIdentifierWaistCircumference'] as const;
+const LECTURES_BALANCE = [
+  'HKQuantityTypeIdentifierBodyMass',
+  'HKQuantityTypeIdentifierBodyFatPercentage',
+  'HKQuantityTypeIdentifierWaistCircumference',
+  'HKQuantityTypeIdentifierLeanBodyMass',
+] as const;
 
 export async function questionBalanceDejaPosee(): Promise<boolean> {
   const hk = charger();
@@ -118,7 +123,7 @@ export async function demanderAccesBalance(): Promise<boolean> {
   return questionBalanceDejaPosee();
 }
 
-/** Pesées depuis `depuis` (ISO) : poids, masse grasse et tour de taille, chacun avec son heure. */
+/** Pesées depuis `depuis` (ISO) : poids, masse grasse, masse maigre et tour de taille, chacun avec son heure. */
 export async function lirePesees(depuis: string): Promise<Pesee[]> {
   const hk = charger();
   if (!hk || !(await questionBalanceDejaPosee())) return [];
@@ -126,10 +131,11 @@ export async function lirePesees(depuis: string): Promise<Pesee[]> {
   const lire = async <T extends (typeof LECTURES_BALANCE)[number]>(type: T, unit: string) =>
     // L'unité est vérifiée par l'iPhone ; son typage exact dépend du type lu.
     hk.queryQuantitySamples(type, { limit: 1000, ascending: true, filter: filtre, unit: unit as any }).catch(() => []);
-  const [poids, gras, taille] = await Promise.all([
+  const [poids, gras, taille, maigre] = await Promise.all([
     lire('HKQuantityTypeIdentifierBodyMass', 'kg'),
     lire('HKQuantityTypeIdentifierBodyFatPercentage', '%'),
     lire('HKQuantityTypeIdentifierWaistCircumference', 'cm'),
+    lire('HKQuantityTypeIdentifierLeanBodyMass', 'kg'),
   ]);
   const instant = (d: Date | string | number) => new Date(d).toISOString();
   return [
@@ -137,5 +143,6 @@ export async function lirePesees(depuis: string): Promise<Pesee[]> {
     // Apple Santé range les pourcentages entre 0 et 1.
     ...gras.map((s) => ({ instant: instant(s.startDate), masseGrassePct: s.quantity <= 1 ? s.quantity * 100 : s.quantity })),
     ...taille.map((s) => ({ instant: instant(s.startDate), tourTailleCm: s.quantity })),
+    ...maigre.map((s) => ({ instant: instant(s.startDate), masseMaigreKg: s.quantity })),
   ];
 }

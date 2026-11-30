@@ -18,6 +18,7 @@ import type {
 import type { TestClient } from '@/domain/tests-client';
 import { attribuerModele } from '@/domain/programmes';
 import { estErreurReseau } from '@/domain/reseau';
+import { CHAMPS_MENSURATIONS } from '@/domain/suivi';
 import { nouvelId } from '@/lib/identifiant';
 
 import { derniersParExercice, type Depot, type Profil } from './depot';
@@ -176,7 +177,18 @@ const MENSURATION = {
   tourPoitrineCm: 'tour_poitrine_cm',
   tourBrasCm: 'tour_bras_cm',
   tourCuisseCm: 'tour_cuisse_cm',
+  masseMaigreKg: 'masse_maigre_kg',
+  eauCorporelleKg: 'eau_corporelle_kg',
+  masseOsseuseKg: 'masse_osseuse_kg',
+  metabolismeBaseKcal: 'metabolisme_base_kcal',
+  graisseViscerale: 'graisse_viscerale',
+  muscleSquelettiquePct: 'muscle_squelettique_pct',
+  proteinesPct: 'proteines_pct',
+  graisseSousCutaneePct: 'graisse_sous_cutanee_pct',
+  ageMetabolique: 'age_metabolique',
 } as const;
+/** Composition corporelle : envoyée seulement quand elle est remplie, pour qu'une saisie marche aussi sur une base pas encore mise à jour. */
+const MENSURATION_COMPOSITION = new Set<string>(CHAMPS_MENSURATIONS.filter((c) => c.composition).map((c) => c.cle));
 
 const echec = (r: { error: { message: string } | null }) => {
   if (r.error) throw new Error(r.error.message);
@@ -440,7 +452,10 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
     async ajouterMensuration(m) {
       const ligne: Record<string, unknown> = { id: m.id, client_id: m.clientId, date: m.date, note: m.note ?? null };
       if (m.envoiId) ligne.envoi_id = m.envoiId;
-      for (const [cle, colonne] of Object.entries(MENSURATION)) ligne[colonne] = m[cle as keyof typeof MENSURATION] ?? null;
+      for (const [cle, colonne] of Object.entries(MENSURATION)) {
+        const v = m[cle as keyof typeof MENSURATION];
+        if (v !== undefined || !MENSURATION_COMPOSITION.has(cle)) ligne[colonne] = v ?? null;
+      }
       echec(await db.from('mensurations').upsert(ligne));
     },
 
