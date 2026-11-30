@@ -168,16 +168,35 @@ export interface CourbeExercice {
 
 const chargee = (c: { points: PointExercice[] }) => (c.points.some((p) => p.chargeMax !== undefined) ? 1 : 0);
 
-/** Une courbe par exercice : les exercices chargés d'abord, puis le plus souvent fait ; un point par jour. */
-export function courbesExercices(realisations: RealisationLue[]): CourbeExercice[] {
-  const parExo = new Map<string, { nom: string; jours: Map<string, SerieRealisee[]> }>();
+/** Une séance notée hors programme (activité libre) : ses exercices de musculation comptent aussi dans les courbes. */
+export interface SeanceLibrePourCourbes {
+  debut: string;
+  exercices?: { exerciceId?: string; nom: string; series: Valeurs[] }[];
+}
+
+/** Un exercice tapé à la main (sans id de bibliothèque) se retrouve par son nom, sans tenir compte des majuscules. */
+const cleLibre = (nom: string) => `nom:${nom.trim().toLocaleLowerCase('fr')}`;
+
+/**
+ * Une courbe par exercice : les exercices chargés d'abord, puis le plus souvent fait ; un point par jour. Les séances du
+ * programme et les séances notées hors programme (activités libres) se mélangent : un même exercice fait des deux façons
+ * a une seule courbe.
+ */
+export function courbesExercices(realisations: RealisationLue[], libres: SeanceLibrePourCourbes[] = []): CourbeExercice[] {
+  const parExo = new Map<string, { nom: string; jours: Map<string, Pick<SerieRealisee, 'valeurs'>[]> }>();
+  const ajouter = (exerciceId: string, nom: string, jour: string, s: Pick<SerieRealisee, 'valeurs'>) => {
+    const e = parExo.get(exerciceId) ?? { nom, jours: new Map() };
+    e.jours.set(jour, [...(e.jours.get(jour) ?? []), s]);
+    parExo.set(exerciceId, e);
+  };
   for (const r of realisations) {
     const jour = jourParis(r.fin || r.debut);
-    for (const s of r.series) {
-      const e = parExo.get(s.exerciceId) ?? { nom: r.noms[s.ligneId] ?? 'Exercice', jours: new Map() };
-      e.jours.set(jour, [...(e.jours.get(jour) ?? []), s]);
-      parExo.set(s.exerciceId, e);
-    }
+    for (const s of r.series) ajouter(s.exerciceId, r.noms[s.ligneId] ?? 'Exercice', jour, s);
+  }
+  for (const a of libres) {
+    const jour = jourParis(a.debut);
+    for (const x of a.exercices ?? [])
+      for (const v of x.series) if (Object.values(v).some((n) => typeof n === 'number' && !Number.isNaN(n))) ajouter(x.exerciceId ?? cleLibre(x.nom), x.nom.trim() || 'Exercice', jour, { valeurs: v });
   }
   return [...parExo]
     .map(([exerciceId, { nom, jours }]) => ({
