@@ -1,7 +1,7 @@
 // AirtableSeance.tsx d'origine (C12) : blocs (ajout avec propositions, monter, descendre), exercices par bloc
 // (monter, descendre, Modifier, Remplacer, Retirer restaurable), cases de prescription et aperçu des cycles 2 à 4.
 // Chaque action enregistre la séance entière ; tant que l'enregistrement n'a pas réussi, rien ne change à l'écran.
-import { ArrowDown, ArrowLeft, ArrowUp, Mic, Pencil, PlayCircle, Plus, Replace, RotateCcw, Sparkles, Timer, Unlink } from '@/ui/icones';
+import { ArrowDown, ArrowLeft, ArrowUp, Mic, Pencil, PlayCircle, Plus, Replace, RotateCcw, Sparkles, Timer, Unlink, Link2, Link2Off } from '@/ui/icones';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 
@@ -11,6 +11,7 @@ import { aDesCycles, appliquerCycle, casesLigne, LIBELLES_CYCLES, titreClient } 
 import type { SeanceCoach } from '@/domain/entrainement-etat';
 import { resumeMinuteur, type ConfigMinuteur } from '@/domain/minuteur';
 import { consigneBloc, enchaine, lettre } from '@/domain/seance-blocs';
+import { associerAuSuivant, blocEnchaine, changerFormatGroupe, dissocier, dissocierGroupe, normaliserGroupes } from '@/domain/groupes';
 import type { Bloc, FormatBloc, LignePrescription, Seance } from '@/domain/types';
 import { nouvelId } from '@/lib/identifiant';
 import { roleWeb } from '@/lib/role-web';
@@ -117,7 +118,8 @@ export function EditeurSeance({
   };
   const silencieux = (p: Promise<unknown>) => p.catch(() => undefined);
 
-  const avecBlocs = (b: Bloc[]): Seance => ({ ...seance, blocs: b });
+  // Un exercice déplacé, retiré ou changé de bloc ne doit pas laisser un groupe en morceaux.
+  const avecBlocs = (b: Bloc[]): Seance => ({ ...seance, blocs: b.map((x) => ({ ...x, lignes: normaliserGroupes(x.lignes) })) });
   const deplacerBloc = (i: number, sens: -1 | 1) => {
     const b = [...blocs];
     [b[i], b[i + sens]] = [b[i + sens], b[i]];
@@ -142,6 +144,16 @@ export function EditeurSeance({
       return x.id === blocId ? { ...x, lignes: [...sans, l] } : { ...x, lignes: sans };
     });
     await enregistrer('ligne', avecBlocs(b), dialogue?.mode === 'add' ? 'Exercice ajouté' : 'Enregistré');
+  };
+
+  /** Associer, dissocier ou changer le format d'exercices d'un bloc, puis vérifier que la base l'a gardé. */
+  const regrouper = async (bloc: Bloc, lignes: LignePrescription[], ok: string) => {
+    const suivante = avecBlocs(blocs.map((b) => (b.id === bloc.id ? { ...b, lignes } : b)));
+    await enregistrer(`groupe-${bloc.id}`, suivante, ok);
+    const relu = (await entrainement.seance(id)).seance.blocs.find((b) => b.id === bloc.id);
+    const voulu = lignes.filter((l) => l.groupe).length;
+    if ((relu?.lignes.filter((l) => l.groupe).length ?? 0) !== voulu)
+      setEtat({ erreur: 'L’association n’est pas enregistrée : la base n’est pas encore à jour pour la recevoir.' });
   };
 
   const ecrireDescriptif = () => silencieux(enregistrer('descriptif', { ...seance, consignes: descriptifSeance(seance) }, 'Descriptif écrit d’après la séance'));
@@ -281,13 +293,42 @@ export function EditeurSeance({
                 const l = appliquerCycle(brute, cycle);
                 const numero = debuts[bi] + i + 1;
                 const enchaineIci = enchaine(bloc);
+                // Exercices associés à l'intérieur du bloc (biset, superset…) : seulement si le bloc entier n'est pas enchaîné.
+                const g = blocEnchaine(bloc) ? undefined : brute.groupe;
+                const precedent = bloc.lignes[i - 1];
+                const suivant = bloc.lignes[i + 1];
+                const debutGroupe = !!g && precedent?.groupe?.id !== g.id;
+                const rang = g ? bloc.lignes.slice(0, i + 1).filter((x) => x.groupe?.id === g.id).length - 1 : 0;
+                const membres = g ? bloc.lignes.filter((x) => x.groupe?.id === g.id) : [];
+                const peutAssocier = !blocEnchaine(bloc) && !!suivant && !(g && suivant.groupe?.id === g.id);
+                const groupeOccupe = !!occupe || verrouCycle;
                 return (
                   <Fragment key={l.id}>
                   {i > 0 && enchaineIci && <Text style={[ts.doux, { textAlign: 'center', marginVertical: -4 }]}>puis, sans pause</Text>}
-                  <View style={[ts.carte, { padding: 16, gap: 0, borderRadius: 12 }]}>
+                  {debutGroupe && g && (
+                    <View style={{ gap: 6, marginBottom: -4 }}>
+                      <Text style={ts.titreChamp}>Exercices enchaînés</Text>
+                      <Ligne style={{ gap: 6 }}>
+                        {FORMATS_GROUPE.map((f) => (
+                          <Action
+                            key={f}
+                            petit
+                            libelle={f}
+                            variante={g.format === f ? 'plein' : 'contour'}
+                            desactive={groupeOccupe}
+                            onPress={() => g.format !== f && silencieux(regrouper(bloc, changerFormatGroupe(bloc.lignes, g.id, f), `${f} enregistré`))}
+                          />
+                        ))}
+                        <Action petit variante="fantome" icone={Link2Off} libelle="Tout dissocier" desactive={groupeOccupe} onPress={() => silencieux(regrouper(bloc, dissocierGroupe(bloc.lignes, g.id), 'Exercices dissociés'))} />
+                      </Ligne>
+                      <Text style={ts.doux}>{consigneBloc({ format: g.format, lignes: membres })}</Text>
+                    </View>
+                  )}
+                  {g && !debutGroupe && <Text style={[ts.doux, { textAlign: 'center', marginVertical: -4 }]}>puis, sans pause</Text>}
+                  <View style={[ts.carte, { padding: 16, gap: 0, borderRadius: 12 }, g && { borderLeftWidth: 4, borderLeftColor: couleurs.rouge }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                      <View style={[ts.pastilleJour, { width: 32, height: 32 }]}>
-                        <Text style={[ts.pastilleJourTexte, { fontSize: 14 }]}>{enchaineIci ? lettre(i) : numero}</Text>
+                      <View style={[ts.pastilleJour, { width: 32, height: 32 }, g && { backgroundColor: couleurs.rouge }]}>
+                        <Text style={[ts.pastilleJourTexte, { fontSize: 14 }]}>{enchaineIci ? lettre(i) : g ? lettre(rang) : numero}</Text>
                       </View>
                       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                         <Ligne style={{ gap: 8 }}>
@@ -345,6 +386,19 @@ export function EditeurSeance({
                       <Action petit variante="contour" icone={Pencil} libelle="Modifier" desactive={verrouCycle} onPress={() => ouvrir({ mode: 'edit', ligne: brute, bloc: bloc.id })} />
                       <Action petit variante="contour" icone={Replace} libelle="Remplacer" desactive={verrouCycle} onPress={() => ouvrir({ mode: 'replace', ligne: brute, bloc: bloc.id })} />
                       <Action petit variante="fantome" icone={Unlink} libelle="Retirer" desactive={verrouCycle} onPress={() => setARetirer(brute)} />
+                      {peutAssocier && (
+                        <Action
+                          petit
+                          variante="fantome"
+                          icone={Link2}
+                          libelle="Enchaîner avec le suivant"
+                          desactive={groupeOccupe}
+                          onPress={() => silencieux(regrouper(bloc, associerAuSuivant(bloc.lignes, i, nouvelId), 'Exercices associés'))}
+                        />
+                      )}
+                      {g && (
+                        <Action petit variante="fantome" icone={Link2Off} libelle="Dissocier" desactive={groupeOccupe} onPress={() => silencieux(regrouper(bloc, dissocier(bloc.lignes, i), 'Exercice dissocié'))} />
+                      )}
                     </Ligne>
                   </View>
                   </Fragment>
@@ -486,6 +540,8 @@ function DetailsBloc({ bloc }: { bloc: Bloc }) {
     </View>
   );
 }
+
+const FORMATS_GROUPE = ['Biset', 'Superset', 'Triset', 'Circuit'] as const;
 
 const ENCHAINEMENTS: { format: FormatBloc; nom: string }[] = [
   { format: 'Classique', nom: 'Un exercice après l’autre' },

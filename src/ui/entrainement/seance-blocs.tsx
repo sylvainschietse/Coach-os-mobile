@@ -12,6 +12,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { depot } from '@/data';
 import { entrainement } from '@/data/entrainement';
+import { deplierGroupes } from '@/domain/groupes';
 import { prescriptionClient, suggestionPourcentage, titreClient, type Reference } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { circuitAlterne, resumeMinuteur, type ConfigMinuteur } from '@/domain/minuteur';
@@ -64,7 +65,7 @@ type Repos = { finMs: number; libelle: string; alerte: string | null };
 export function SeanceParBloc({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   references,
   planificationId,
@@ -80,6 +81,8 @@ export function SeanceParBloc({
   onQuitter: () => void;
   onEnregistre: (r: Enregistrement) => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const marques = useMarquesClient(clientId);
   const [d, setD] = useState<Brouillon>(vide);

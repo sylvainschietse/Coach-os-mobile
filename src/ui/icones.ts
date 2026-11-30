@@ -105,6 +105,8 @@ export { default as Trees } from 'lucide-react-native/icons/trees';
 export { default as TrendingDown } from 'lucide-react-native/icons/trending-down';
 export { default as TrendingUp } from 'lucide-react-native/icons/trending-up';
 export { default as Trophy } from 'lucide-react-native/icons/trophy';
+export { default as Link2 } from 'lucide-react-native/icons/link-2';
+export { default as Link2Off } from 'lucide-react-native/icons/link-2-off';
 export { default as Unlink } from 'lucide-react-native/icons/unlink';
 export { default as UserPlus } from 'lucide-react-native/icons/user-plus';
 export { default as UserRound } from 'lucide-react-native/icons/user-round';

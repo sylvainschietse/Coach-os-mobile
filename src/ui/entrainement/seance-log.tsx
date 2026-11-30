@@ -5,11 +5,12 @@
 // watts au lieu de « charge × répétitions ».
 import { router } from 'expo-router';
 import { AlertCircle, CheckCircle2, ChevronDown, PlayCircle, Timer } from '@/ui/icones';
-import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { ecouterVideos, videos } from '@/data/videos-mouvement';
+import { deplierGroupes } from '@/domain/groupes';
 import { heureParis } from '@/domain/activites';
 import { aujourdhuiParis, dureeCourte, formatDeLigne, lireObjectif, prescriptionClient, suggestionPourcentage, titreClient, typeDeLigne, type Reference } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
@@ -139,7 +140,7 @@ export type Enregistrement = { resultat: 'enregistree' | 'doublon' };
 export function SeanceLog({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   references,
   planificationId,
@@ -170,6 +171,8 @@ export function SeanceLog({
   onRepos: (secondes: number, libelle: string) => void;
   onEnregistre: (r: Enregistrement) => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const [d, setD] = useState<Brouillon>(vide);
   const [pret, setPret] = useState(false);

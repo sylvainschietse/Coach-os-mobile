@@ -4,6 +4,7 @@ import type { VarianteCycle } from '@/domain/cycles';
 import type { CycleClient, EnTeteProgramme, ModeLien, Planification, RealisationLue, SeanceStockee, Suivi } from '@/domain/entrainement-etat';
 import { espaceClient, type Etat } from '@/domain/entrainement-etat';
 import { lireElastique } from '@/domain/elastiques';
+import { lireGroupe } from '@/domain/groupes';
 import { lireMinuteur } from '@/domain/minuteur';
 import type { Exercice, LignePrescription, Mesure, Phase, Seance, Valeurs } from '@/domain/types';
 
@@ -46,6 +47,7 @@ type LigneBase = {
   minuteur: unknown;
   /** Absent tant que la base n'a pas la colonne. */
   elastique?: unknown;
+  groupe?: unknown;
   retiree: boolean;
   exercices: { id: string; nom: string; mesures: Mesure[]; video_url: string | null; famille: string | null; materiel: string[] | null; muscles: string[] | null };
 };
@@ -96,6 +98,7 @@ const versLigne = (l: LigneBase): LignePrescription => ({
   cycles: l.cycles ?? undefined,
   minuteur: lireMinuteur(l.minuteur) ?? undefined,
   elastique: lireElastique(l.elastique),
+  groupe: lireGroupe(l.groupe),
 });
 
 function versSeance(s: SeanceBase): SeanceStockee {
