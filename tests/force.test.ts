@@ -1,7 +1,7 @@
 // Progrès › Ma force (client) et Fiche client › Suivi › Force (coach) : une même lecture des courbes par exercice.
 import { describe, expect, it } from 'vitest';
 
-import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, phraseProgres, serieForce, signeForce } from '../src/domain/force';
+import { chargeEtReps, meilleurRm, depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, phraseProgres, serieForce, signeForce } from '../src/domain/force';
 import { dateCourte } from '../src/domain/suivi-periode';
 
 const squat = serieForce({
@@ -10,7 +10,7 @@ const squat = serieForce({
   points: [
     { date: '2026-11-20', chargeMax: 50 },
     { date: '2026-09-03', chargeMax: 40 },
-    { date: '2026-10-08', chargeMax: 45, repetitions: 8 },
+    { date: '2026-10-08', chargeMax: 45, repsChargeMax: 6, rm: 54, repetitions: 8 },
     { date: '2026-11-05', repetitions: 10 },
   ],
 });
@@ -19,6 +19,12 @@ describe('série de force', () => {
   it('charge max dès qu’une charge est notée, points triés, jours sans charge écartés', () => {
     expect([squat.mesure, squat.unite, squat.libelle]).toEqual(['charge', 'kg', 'charge max']);
     expect(squat.points.map((p) => p.valeur)).toEqual([40, 45, 50]);
+  });
+  it('garde les répétitions faites à la charge max et le max estimé du jour', () => {
+    expect(squat.points[1]).toEqual({ date: '2026-10-08', valeur: 45, repetitions: 6, rm: 54 });
+    expect(chargeEtReps(85, 'kg', 6)).toBe('85 kg × 6');
+    expect(chargeEtReps(42.5, 'kg')).toBe('42,5 kg');
+    expect(meilleurRm(squat.points)?.rm).toBe(54);
   });
   it('sans charge : la meilleure série en répétitions, sinon la durée', () => {
     const pompes = serieForce({ exerciceId: 'p', nom: 'Pompes', points: [{ date: '2026-11-01', repetitions: 12 }] });
@@ -54,7 +60,7 @@ describe('depuis le début', () => {
   });
   it('une seule fois : on invite à refaire l’exercice', () => {
     const d = depuisLeDebut([{ date: '2026-11-02', valeur: 30 }])!;
-    expect(phraseProgres(squat, d, dateCourte)).toMatch(/^Première fois notée le 2 nov\./);
+    expect(phraseProgres(squat, d, dateCourte)).toBe('Première fois notée le 2 nov. Refais-le pour voir ta courbe monter.');
   });
   it('signe : + , − et = quand rien ne bouge', () => {
     expect([signeForce(2.5, 'kg'), signeForce(-1, 'reps'), signeForce(0.01, 'kg')]).toEqual(['+2,5 kg', '−1 reps', '=']);

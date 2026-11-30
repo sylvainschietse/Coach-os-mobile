@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { aujourdhuiParis } from '@/domain/entrainement';
-import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, phraseProgres, serieForce, signeForce, type SerieForce } from '@/domain/force';
+import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, chargeEtReps, meilleurRm, phraseProgres, serieForce, signeForce, type PointForce, type SerieForce } from '@/domain/force';
 import { formaterNombre } from '@/domain/suivi';
 import { courbesExercices } from '@/domain/suivi-entrainement';
 import { dateCourte, decaler, fenetre, PERIODES, peutAvancer, type Periode } from '@/domain/suivi-periode';
@@ -36,6 +36,8 @@ export function MaForce({ clientId }: { clientId: string }) {
   const [periode, setPeriode] = useState<Periode>('mois');
   const [ancre, setAncre] = useState(aujourdhui);
   const [choix, setChoix] = useState<string>();
+  /** Pour un exercice chargé : la charge soulevée, ou le max estimé (1RM) qu'on en déduit. */
+  const [vue, setVue] = useState<'charge' | 'rm'>('charge');
   const f = useMemo(() => fenetre(periode, ancre), [periode, ancre]);
   const avancer = peutAvancer(periode, ancre, aujourdhui);
 
@@ -51,8 +53,14 @@ export function MaForce({ clientId }: { clientId: string }) {
 
   const series = exercicesDeLaPeriode(donnee, f.debut, f.fin);
   const serie = series.find((s) => s.exerciceId === choix) ?? series[0];
-  const { dedans, meilleur, avant, ecart } = forceSurPeriode(serie.points, f.debut, f.fin);
-  const debut = depuisLeDebut(serie.points)!;
+  const avecRm = serie.mesure === 'charge' && serie.points.some((p) => p.rm !== undefined);
+  const enRm = avecRm && vue === 'rm';
+  // En max estimé, la courbe suit le 1RM du jour au lieu de la charge.
+  const points: PointForce[] = enRm ? serie.points.flatMap((p) => (p.rm === undefined ? [] : [{ date: p.date, valeur: p.rm }])) : serie.points;
+  const { dedans, meilleur, jourMeilleur, avant, ecart } = forceSurPeriode(points, f.debut, f.fin);
+  const rmPeriode = enRm ? undefined : meilleurRm(dedans);
+  const debut = depuisLeDebut(points)!;
+  const texteValeur = (p: PointForce) => (enRm ? `${formaterNombre(p.valeur)} kg (estimé)` : chargeEtReps(p.valeur, serie.unite, p.repetitions));
   const enProgres = donnee.filter((s) => (depuisLeDebut(s.points)?.gain ?? 0) > 0).length;
 
   return (
@@ -119,12 +127,40 @@ export function MaForce({ clientId }: { clientId: string }) {
 
       <Carte>
         <Text style={styles.nom}>{serie.nom}</Text>
+        {avecRm && (
+          <View accessibilityRole="tablist" style={styles.vues}>
+            {(
+              [
+                { cle: 'charge', libelle: 'Charge soulevée' },
+                { cle: 'rm', libelle: 'Max estimé' },
+              ] as const
+            ).map((v) => (
+              <Pressable
+                key={v.cle}
+                accessibilityRole="tab"
+                {...etatA11y({ selected: vue === v.cle }, 'tab')}
+                onPress={() => setVue(v.cle)}
+                style={[styles.vue, vue === v.cle && styles.vueActive]}
+              >
+                <Text style={[styles.vueTexte, vue === v.cle && { color: BLEU.fonce }]}>{v.libelle}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
         {dedans.length ? (
           <>
-            <Text style={styles.libelle}>{serie.libelle} sur la période</Text>
+            <Text style={styles.libelle}>{enRm ? 'max estimé (1RM) sur la période' : `${serie.libelle} sur la période`}</Text>
             <Text style={styles.grand}>
               {formaterNombre(meilleur)} <Text style={styles.unite}>{serie.unite}</Text>
+              {!enRm && jourMeilleur?.repetitions ? <Text style={styles.unite}>{` × ${jourMeilleur.repetitions} rép.`}</Text> : null}
             </Text>
+            {rmPeriode && (
+              <Pressable accessibilityRole="button" onPress={() => setVue('rm')} hitSlop={6}>
+                <Text style={styles.rm}>
+                  Max estimé : <Text style={{ fontFamily: polices.texteGras }}>{formaterNombre(rmPeriode.rm)} kg</Text> sur une répétition
+                </Text>
+              </Pressable>
+            )}
             {ecart !== undefined && (
               <Text style={[styles.ecart, { color: ecart > 0 ? couleurs.vert : couleurs.texteDoux }]}>
                 {signeForce(ecart, serie.unite) === '='
@@ -132,12 +168,24 @@ export function MaForce({ clientId }: { clientId: string }) {
                   : `${signeForce(ecart, serie.unite)} ${avant ? 'par rapport à la fois d’avant' : 'depuis le début de la période'}`}
               </Text>
             )}
-            <Courbe points={dedans} unite={serie.unite} libelle={`${serie.nom}, ${serie.libelle}`} couleur={BLEU.accent} />
+            <Courbe
+              points={dedans}
+              unite={serie.unite}
+              libelle={`${serie.nom}, ${enRm ? 'max estimé' : serie.libelle}`}
+              couleur={BLEU.accent}
+              texteValeur={(i) => texteValeur(dedans[i])}
+            />
+            {enRm && (
+              <Texte doux style={{ fontSize: 13 }}>
+                Estimation de ce que tu pourrais soulever une seule fois, calculée d’après ta meilleure série du jour (formule d’Epley). Plus fiable sous
+                10 répétitions : ce n’est pas un test à faire seul.
+              </Texte>
+            )}
           </>
         ) : (
           <Texte doux>
             Pas fait sur cette période.
-            {avant ? ` Dernière fois le ${dateCourte(avant.date)} : ${formaterNombre(avant.valeur)} ${serie.unite}.` : ''}
+            {avant ? ` Dernière fois le ${dateCourte(avant.date)} : ${texteValeur(avant)}.` : ''}
           </Texte>
         )}
         <View style={styles.depuis}>
@@ -145,7 +193,7 @@ export function MaForce({ clientId }: { clientId: string }) {
         </View>
       </Carte>
       <Texte doux style={{ fontSize: 13 }}>
-        Chaque point, c’est ta meilleure série du jour. Touche un point pour voir sa valeur.
+        Chaque point, c’est ta meilleure série du jour. Touche un point pour voir la charge et les répétitions.
       </Texte>
     </View>
   );
@@ -169,5 +217,10 @@ const styles = StyleSheet.create({
   grand: { fontFamily: polices.titre, fontSize: 40, lineHeight: 44, color: BLEU.fonce, letterSpacing: 1 },
   unite: { fontFamily: polices.texteGras, fontSize: 18, color: BLEU.fonce },
   ecart: { fontFamily: polices.texteGras, fontSize: 14 },
+  rm: { fontFamily: polices.texte, fontSize: 14, color: BLEU.fonce, textDecorationLine: 'underline' },
+  vues: { flexDirection: 'row', backgroundColor: couleurs.discret, borderRadius: 12, padding: 3, gap: 3 },
+  vue: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  vueActive: { backgroundColor: couleurs.carte },
+  vueTexte: { fontFamily: polices.texteGras, fontSize: 13, color: couleurs.texteDoux },
   depuis: { backgroundColor: BLEU.clair, borderRadius: 14, padding: 12 },
 });

@@ -18,7 +18,7 @@ import { indicateursDuClient, type Indicateur } from '@/domain/quotidien';
 import { foodTotal, NOTE_PHOTO } from '@/domain/nutrition/personnel';
 import { formaterNombre, type ChampMensuration } from '@/domain/suivi';
 import { compterSeances, courbesExercices, derniereSeanceFaite } from '@/domain/suivi-entrainement';
-import { exercicesDeLaPeriode, forceSurPeriode, serieForce } from '@/domain/force';
+import { chargeEtReps, exercicesDeLaPeriode, forceSurPeriode, meilleurRm, serieForce } from '@/domain/force';
 import {
   dateCourte,
   decaler,
@@ -354,17 +354,19 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
   const serie = series.find((c) => c.exerciceId === choix) ?? series[0];
   if (!serie) return <Bloc domaine="force" titre="Force">{<Vide>Pas encore de séance avec des charges ou des répétitions notées.</Vide>}</Bloc>;
   const unite = serie.unite;
-  const { dedans, avant, meilleur } = forceSurPeriode(serie.points, f.debut, f.fin);
+  const { dedans, avant, meilleur, jourMeilleur } = forceSurPeriode(serie.points, f.debut, f.fin);
+  const rm = meilleurRm(dedans);
   const dernier = dedans.at(-1);
   const records = d.records.filter((r) => r.date >= f.debut && r.date <= f.fin).length;
   return (
     <Bloc
       domaine="force"
       titre={`Force · ${serie.libelle}`}
-      chiffre={meilleur !== undefined ? `${formaterNombre(meilleur)} ${unite}` : undefined}
+      chiffre={meilleur !== undefined ? chargeEtReps(meilleur, unite, jourMeilleur?.repetitions) : undefined}
       detail={[
         meilleur === undefined && avant ? `Dernière fois le ${dateCourte(avant.date)} : ${formaterNombre(avant.valeur)} ${unite}` : '',
         dernier && avant ? `${signe(dernier.valeur - avant.valeur, unite)} par rapport à la fois d’avant` : '',
+        rm ? `max estimé ${formaterNombre(rm.rm)} kg` : '',
         records ? `${records} record${records > 1 ? 's' : ''} noté${records > 1 ? 's' : ''}` : '',
       ]
         .filter(Boolean)
@@ -389,7 +391,13 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
       )}
       {dedans.length ? (
         <Panneau>
-          <Courbe points={dedans} unite={unite} libelle={`${serie.nom}, ${serie.libelle}`} couleur={TEINTES.force} />
+          <Courbe
+            points={dedans}
+            unite={unite}
+            libelle={`${serie.nom}, ${serie.libelle}`}
+            couleur={TEINTES.force}
+            texteValeur={(i) => chargeEtReps(dedans[i].valeur, unite, dedans[i].repetitions)}
+          />
         </Panneau>
       ) : (
         <Vide>{serie.nom} n’a pas été fait sur cette période.</Vide>
