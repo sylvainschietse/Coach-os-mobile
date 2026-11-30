@@ -7,7 +7,7 @@ import type { Bloc, FormatBloc, LignePrescription, Seance } from './types';
 export const FORMATS_BLOC: FormatBloc[] = ['Classique', 'Biset', 'Superset', 'Triset', 'Circuit'];
 export const CONTRACTIONS = ['Classique', 'Excentrique lente', 'Pause isométrique', 'Concentrique explosive', 'Isométrie (maintien)'];
 
-const DEFINITIONS_FORMAT: Record<Exclude<FormatBloc, 'Classique'>, string> = {
+export const DEFINITIONS_FORMAT: Record<Exclude<FormatBloc, 'Classique'>, string> = {
   Biset: 'Biset : deux exercices pour le même muscle, enchaînés sans pause. On récupère seulement après le deuxième.',
   Superset:
     'Superset : deux exercices enchaînés sans pause, souvent pour des muscles opposés (par exemple pectoraux puis dos). Un muscle se repose pendant que l’autre travaille.',

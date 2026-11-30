@@ -1,9 +1,18 @@
+/**
+ * Type de chrono choisi par le coach pour un bloc. Tout tient dans les mêmes réglages : un EMOM est un tour de
+ * `travailS` (une minute en général) répété `tours` fois ; un AMRAP et un for time durent `travailS` en un seul tour.
+ * Sans type : des intervalles (travail, repos, tours), comme avant.
+ */
+export type TypeChrono = 'tabata' | 'emom' | 'amrap' | 'fortime' | 'intervalles';
+export const TYPES_CHRONO: TypeChrono[] = ['tabata', 'emom', 'amrap', 'fortime', 'intervalles'];
+
 export interface ConfigMinuteur {
   exercices: number;
   travailS: number;
   reposS: number;
   tours: number;
   reposEntreToursS: number;
+  type?: TypeChrono;
 }
 
 export interface Phase {
@@ -68,13 +77,17 @@ const secondes = (s: number) => (s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${
 
 /** Résumé lisible d'un chrono, par exemple « 2 exercices · 40 s / 20 s · 3 tours ». */
 export function resumeMinuteur(c: ConfigMinuteur): string {
+  if (c.type === 'emom') return c.travailS === 60 ? `EMOM · ${c.tours} min` : `EMOM · ${c.tours} × ${secondes(c.travailS)}`;
+  if (c.type === 'amrap') return `AMRAP · ${secondes(c.travailS)}`;
+  if (c.type === 'fortime') return `For time · ${secondes(c.travailS)} max`;
   const morceaux = [
     c.exercices > 1 ? `${c.exercices} exercices` : null,
     c.reposS > 0 ? `${secondes(c.travailS)} / ${secondes(c.reposS)}` : secondes(c.travailS),
     c.tours > 1 ? `${c.tours} tours` : null,
     c.tours > 1 && c.reposEntreToursS > 0 ? `${secondes(c.reposEntreToursS)} entre les tours` : null,
   ];
-  return morceaux.filter(Boolean).join(' · ');
+  const texte = morceaux.filter(Boolean).join(' · ');
+  return c.type === 'tabata' ? `Tabata · ${texte}` : texte;
 }
 
 /** Relit un chrono transmis par la séance (ou stocké en base) ; null s'il est incomplet. */
@@ -98,7 +111,8 @@ export function lireMinuteur(brut: unknown): ConfigMinuteur | null {
     reposEntreToursS: entier('reposEntreToursS', 0) ?? 0,
   };
   if (config.exercices === null || config.travailS === null) return null;
-  return config as ConfigMinuteur;
+  const type = TYPES_CHRONO.find((t) => t === v.type);
+  return (type ? { ...config, type } : config) as ConfigMinuteur;
 }
 
 interface LigneChrono {

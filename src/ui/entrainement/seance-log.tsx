@@ -14,7 +14,7 @@ import { heureParis } from '@/domain/activites';
 import { aujourdhuiParis, dureeCourte, formatDeLigne, lireObjectif, prescriptionClient, suggestionPourcentage, titreClient, typeDeLigne, type Reference } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { circuitAlterne, resumeAlternance, resumeMinuteur } from '@/domain/minuteur';
-import type { Remplacement } from '@/domain/seance-blocs';
+import { consigneBloc, enchaine, enTeteBloc, type Remplacement } from '@/domain/seance-blocs';
 import type { Adaptation } from '@/domain/seance-adaptee';
 import type { LignePrescription, Mesure, Seance, SerieRealisee, Valeurs } from '@/domain/types';
 import { videosDeLExercice, type ContexteVideo, type VideoMouvement } from '@/domain/videos-mouvement';
@@ -318,6 +318,27 @@ export function SeanceLog({
             const alterne = circuitAlterne(b);
             return (
               <Fragment key={b.id}>
+                {!alterne && (enchaine(b) || b.minuteur) && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={ts.doux}>
+                      <Text style={{ fontFamily: polices.texteGras, color: couleurs.texte }}>{b.titre}</Text> · {enTeteBloc(b)}
+                      {consigneBloc(b) ? ` : ${consigneBloc(b)}` : ''}
+                    </Text>
+                    {b.minuteur && (
+                      <Ligne>
+                        <Action
+                          petit
+                          variante="contour"
+                          icone={Timer}
+                          libelle={`Chrono · ${resumeMinuteur(b.minuteur)}`}
+                          onPress={() =>
+                            router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(b.minuteur), titre: b.titre, noms: JSON.stringify(b.lignes.map((l) => l.exercice.nom)) } })
+                          }
+                        />
+                      </Ligne>
+                    )}
+                  </View>
+                )}
                 {alterne && (
                   <View style={{ gap: 6 }}>
                     <Text style={ts.doux}>

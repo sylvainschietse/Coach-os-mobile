@@ -1,14 +1,16 @@
 // AirtableSeance.tsx d'origine (C12) : blocs (ajout avec propositions, monter, descendre), exercices par bloc
 // (monter, descendre, Modifier, Remplacer, Retirer restaurable), cases de prescription et aperçu des cycles 2 à 4.
 // Chaque action enregistre la séance entière ; tant que l'enregistrement n'a pas réussi, rien ne change à l'écran.
-import { ArrowDown, ArrowLeft, ArrowUp, Mic, Pencil, PlayCircle, Plus, Replace, RotateCcw, Sparkles, Unlink } from '@/ui/icones';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, Mic, Pencil, PlayCircle, Plus, Replace, RotateCcw, Sparkles, Timer, Unlink } from '@/ui/icones';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
-import { CONTRACTIONS, descriptifSeance, FORMATS_BLOC } from '@/domain/descriptif-seance';
+import { CONTRACTIONS, DEFINITIONS_FORMAT, descriptifSeance, FORMATS_BLOC } from '@/domain/descriptif-seance';
 import { aDesCycles, appliquerCycle, casesLigne, LIBELLES_CYCLES, titreClient } from '@/domain/entrainement';
 import type { SeanceCoach } from '@/domain/entrainement-etat';
+import { resumeMinuteur, type ConfigMinuteur } from '@/domain/minuteur';
+import { consigneBloc, enchaine, lettre } from '@/domain/seance-blocs';
 import type { Bloc, FormatBloc, LignePrescription, Seance } from '@/domain/types';
 import { nouvelId } from '@/lib/identifiant';
 import { roleWeb } from '@/lib/role-web';
@@ -23,6 +25,7 @@ import { ModifierEnDictant } from './modifier-dictee';
 import { CreationEntrainement, type DemandeCreation } from './creation';
 import { PastilleElastique } from './elastique';
 import { DialogueLigne, type ModeLigne } from './ligne';
+import { ChoixChrono, chronoValide } from './chrono-bloc';
 import { ouvrirLien } from '@/lib/ouvrir-lien';
 
 const PROPOSITIONS_BLOCS = ['Échauffement', 'Mobilité', 'Renforcement', 'Cardio', 'Abdos / gainage', 'Retour au calme'];
@@ -250,7 +253,15 @@ export function EditeurSeance({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
               <Text style={[ts.titre, { flexShrink: 1 }]}>{bloc.titre || 'Sans bloc'}</Text>
               <Ligne style={{ gap: 4 }}>
-                <Action petit variante="fantome" icone={Pencil} nom={`Modifier le bloc ${bloc.titre}`} desactive={!!occupe || verrouCycle} onPress={() => setDialogueBloc(bloc)} />
+                <Action
+                  petit
+                  variante="fantome"
+                  icone={bloc.format && bloc.format !== 'Classique' ? Pencil : Timer}
+                  libelle={bloc.format && bloc.format !== 'Classique' ? undefined : 'Biset, circuit, chrono'}
+                  nom={`Modifier le bloc ${bloc.titre}`}
+                  desactive={!!occupe || verrouCycle}
+                  onPress={() => setDialogueBloc(bloc)}
+                />
                 <Action petit variante="fantome" icone={ArrowUp} nom={`Monter le bloc ${bloc.titre}`} desactive={bi === 0 || !!occupe || verrouCycle} onPress={() => deplacerBloc(bi, -1)} />
                 <Action
                   petit
@@ -269,11 +280,14 @@ export function EditeurSeance({
               {bloc.lignes.map((brute, i) => {
                 const l = appliquerCycle(brute, cycle);
                 const numero = debuts[bi] + i + 1;
+                const enchaineIci = enchaine(bloc);
                 return (
-                  <View key={l.id} style={[ts.carte, { padding: 16, gap: 0, borderRadius: 12 }]}>
+                  <Fragment key={l.id}>
+                  {i > 0 && enchaineIci && <Text style={[ts.doux, { textAlign: 'center', marginVertical: -4 }]}>puis, sans pause</Text>}
+                  <View style={[ts.carte, { padding: 16, gap: 0, borderRadius: 12 }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                       <View style={[ts.pastilleJour, { width: 32, height: 32 }]}>
-                        <Text style={[ts.pastilleJourTexte, { fontSize: 14 }]}>{numero}</Text>
+                        <Text style={[ts.pastilleJourTexte, { fontSize: 14 }]}>{enchaineIci ? lettre(i) : numero}</Text>
                       </View>
                       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                         <Ligne style={{ gap: 8 }}>
@@ -333,6 +347,7 @@ export function EditeurSeance({
                       <Action petit variante="fantome" icone={Unlink} libelle="Retirer" desactive={verrouCycle} onPress={() => setARetirer(brute)} />
                     </Ligne>
                   </View>
+                  </Fragment>
                 );
               })}
             </View>
@@ -380,7 +395,7 @@ export function EditeurSeance({
         <DialogueLigne
           mode={dialogue.mode}
           ligne={dialogue.ligne}
-          blocs={blocs.length ? blocs.map((b) => ({ id: b.id, titre: b.titre || 'Sans bloc' })) : [{ id: dialogue.bloc ?? 'sans-bloc', titre: 'Sans bloc' }]}
+          blocs={blocs.length ? blocs.map((b) => ({ id: b.id, titre: b.titre || 'Sans bloc', format: b.format })) : [{ id: dialogue.bloc ?? 'sans-bloc', titre: 'Sans bloc' }]}
           blocInitial={dialogue.bloc}
           onFermer={() => setDialogue(undefined)}
           onEnregistrer={(l, blocId) => placerLigne(l, blocs.length ? blocId : nouvelId())}
@@ -390,6 +405,7 @@ export function EditeurSeance({
         <DialogueBloc
           bloc={dialogueBloc}
           autres={blocs.filter((b) => b.id !== dialogueBloc.id).map((b) => b.titre)}
+          nbExercices={dialogueBloc.lignes?.length ?? 2}
           plein={!dialogueBloc.id && blocs.length >= 30}
           occupe={occupe === 'blocs'}
           erreur={etat.erreur}
@@ -446,7 +462,14 @@ export function EditeurSeance({
 }
 
 function DetailsBloc({ bloc }: { bloc: Bloc }) {
-  const puces = [bloc.format && bloc.format !== 'Classique' ? bloc.format : '', bloc.tempo ? `Tempo ${bloc.tempo}` : '', bloc.contraction && bloc.contraction !== 'Classique' ? bloc.contraction : ''].filter(Boolean);
+  const puces = [
+    bloc.format && bloc.format !== 'Classique' ? bloc.format : '',
+    bloc.minuteur ? `Chrono · ${resumeMinuteur(bloc.minuteur)}` : '',
+    bloc.tempo ? `Tempo ${bloc.tempo}` : '',
+    bloc.contraction && bloc.contraction !== 'Classique' ? bloc.contraction : '',
+  ].filter(Boolean);
+  const consigne = consigneBloc(bloc);
+  const seul = bloc.format && bloc.format !== 'Classique' && bloc.lignes.length < 2;
   if (!puces.length && !bloc.description) return null;
   return (
     <View style={{ gap: 6, marginTop: -4, marginBottom: 12 }}>
@@ -457,14 +480,25 @@ function DetailsBloc({ bloc }: { bloc: Bloc }) {
           ))}
         </Ligne>
       )}
+      {consigne && <Text style={ts.doux}>{consigne}</Text>}
+      {seul && <Text style={[ts.doux, { color: couleurs.orange }]}>Ajoute au moins un deuxième exercice dans ce bloc pour l’enchaîner en {bloc.format!.toLowerCase()}.</Text>}
       <TexteLong texte={bloc.description} style={{ color: couleurs.texteDoux }} />
     </View>
   );
 }
 
+const ENCHAINEMENTS: { format: FormatBloc; nom: string }[] = [
+  { format: 'Classique', nom: 'Un exercice après l’autre' },
+  { format: 'Biset', nom: 'Biset' },
+  { format: 'Superset', nom: 'Superset' },
+  { format: 'Triset', nom: 'Triset' },
+  { format: 'Circuit', nom: 'Circuit' },
+];
+
 function DialogueBloc({
   bloc,
   autres,
+  nbExercices,
   plein,
   occupe,
   erreur,
@@ -473,15 +507,17 @@ function DialogueBloc({
 }: {
   bloc: Partial<Bloc>;
   autres: string[];
+  nbExercices: number;
   plein: boolean;
   occupe: boolean;
   erreur?: string;
   onFermer: () => void;
-  onEnregistrer: (b: Pick<Bloc, 'titre' | 'format' | 'tempo' | 'contraction' | 'description'>) => void;
+  onEnregistrer: (b: Pick<Bloc, 'titre' | 'format' | 'tempo' | 'contraction' | 'description' | 'minuteur'>) => void;
 }) {
-  const [f, setF] = useState({
+  const [f, setF] = useState<{ titre: string; format?: FormatBloc; tempo: string; contraction?: string; description: string; minuteur?: ConfigMinuteur }>({
     titre: bloc.titre ?? '',
     format: bloc.format,
+    minuteur: bloc.minuteur,
     tempo: bloc.tempo ?? '',
     contraction: bloc.contraction,
     description: bloc.description ?? '',
@@ -500,11 +536,12 @@ function DialogueBloc({
             libelle={bloc.id ? 'Enregistrer' : 'Ajouter le bloc'}
             icone={bloc.id ? undefined : Plus}
             chargement={occupe}
-            desactive={!titre || doublon || plein}
+            desactive={!titre || doublon || plein || !chronoValide(f.minuteur)}
             onPress={() =>
               onEnregistrer({
                 titre,
-                format: f.format as FormatBloc | undefined,
+                format: f.format === 'Classique' ? undefined : f.format,
+                minuteur: f.minuteur,
                 tempo: f.tempo.trim() || undefined,
                 contraction: f.contraction,
                 description: f.description.trim() || undefined,
@@ -520,7 +557,21 @@ function DialogueBloc({
         ))}
       </Ligne>
       <Saisie libelle="Nom du bloc" valeur={f.titre} placeholder="Ou choisis ton propre nom" erreur={doublon ? 'Un autre bloc porte déjà ce nom' : undefined} onChange={(v) => !occupe && setF({ ...f, titre: v.slice(0, 100) })} />
-      <Choix libelle="Format" vide="Classique" choix={FORMATS_BLOC.filter((x) => x !== 'Classique')} valeur={f.format === 'Classique' ? undefined : f.format} onChange={(v) => setF({ ...f, format: v as FormatBloc | undefined })} />
+      <View style={{ gap: 8 }}>
+        <Text style={ts.titreChamp}>Enchaînement des exercices</Text>
+        <Ligne style={{ gap: 6 }}>
+          {ENCHAINEMENTS.filter((e) => FORMATS_BLOC.includes(e.format)).map((e) => {
+            const actif = (f.format ?? 'Classique') === e.format;
+            return <Action key={e.format} petit libelle={e.nom} variante={actif ? 'plein' : 'contour'} desactive={occupe} onPress={() => setF({ ...f, format: e.format })} />;
+          })}
+        </Ligne>
+        <Text style={ts.doux}>
+          {f.format && f.format !== 'Classique'
+            ? `${DEFINITIONS_FORMAT[f.format]} Mets les exercices dans ce bloc, dans l’ordre (A, B…) ; « Séries » compte les tours.`
+            : 'Chaque exercice se fait en entier (toutes ses séries) avant de passer au suivant.'}
+        </Text>
+      </View>
+      <ChoixChrono valeur={f.minuteur} nbExercices={nbExercices} onChange={(m) => setF({ ...f, minuteur: m })} />
       <Saisie libelle="Tempo (facultatif)" valeur={f.tempo} placeholder="3-1-1-0" aide="Secondes pour descendre, pause en bas, remonter, pause en haut." onChange={(v) => !occupe && setF({ ...f, tempo: v.slice(0, 30) })} />
       <Choix libelle="Mode de contraction" vide="Classique" choix={CONTRACTIONS.filter((x) => x !== 'Classique')} valeur={f.contraction === 'Classique' ? undefined : f.contraction} onChange={(v) => setF({ ...f, contraction: v })} />
       <Saisie libelle="Descriptif du bloc (facultatif)" long valeur={f.description} onChange={(v) => !occupe && setF({ ...f, description: v.slice(0, 1000) })} />

@@ -14,13 +14,22 @@ import { etatA11y } from '@/lib/accessibilite';
 
 type Marche = { debutMs: number; pausesMs: number; pauseDepuisMs?: number; alertes: (string | null)[] };
 
-const REGLAGES: { cle: keyof ConfigMinuteur; libelle: string; pas: number; min: number; unite: string }[] = [
+const REGLAGES: { cle: Exclude<keyof ConfigMinuteur, 'type'>; libelle: string; pas: number; min: number; unite: string }[] = [
   { cle: 'exercices', libelle: 'Exercices', pas: 1, min: 1, unite: '' },
   { cle: 'travailS', libelle: 'Travail', pas: 5, min: 5, unite: 's' },
   { cle: 'reposS', libelle: 'Repos', pas: 5, min: 0, unite: 's' },
   { cle: 'tours', libelle: 'Tours', pas: 1, min: 1, unite: '' },
   { cle: 'reposEntreToursS', libelle: 'Repos entre tours', pas: 15, min: 0, unite: 's' },
 ];
+
+/** Les réglages qui ont un sens pour le chrono prévu : un AMRAP n'a qu'une durée, un EMOM une durée de tour et des tours. */
+function reglagesDe(c: ConfigMinuteur) {
+  const r = (cle: Exclude<keyof ConfigMinuteur, 'type'>) => REGLAGES.find((x) => x.cle === cle)!;
+  if (c.type === 'emom') return [{ ...r('travailS'), libelle: 'Durée d’un tour', pas: 15, min: 15 }, r('tours')];
+  if (c.type === 'amrap') return [{ ...r('travailS'), libelle: 'Durée', pas: 30, min: 30 }];
+  if (c.type === 'fortime') return [{ ...r('travailS'), libelle: 'Temps limite', pas: 30, min: 30 }];
+  return REGLAGES;
+}
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.ceil(s % 60) === 60 ? 0 : Math.ceil(s % 60)).padStart(2, '0')}`;
 
@@ -95,15 +104,14 @@ export default function Minuteur() {
           <Texte doux>Tabata, circuit ou fractionné : règle le format puis lance.</Texte>
         )}
         <Carte>
-          {REGLAGES.map((r) => (
+          {reglagesDe(config).map((r) => (
             <View key={r.cle} style={styles.reglage}>
               <Texte style={{ flex: 1 }}>{r.libelle}</Texte>
-              <Pas libelle="−" onPress={() => setConfig((c) => ({ ...c, [r.cle]: Math.max(r.min, c[r.cle] - r.pas) }))} />
+              <Pas libelle="−" onPress={() => setConfig((c) => ({ ...c, [r.cle]: Math.max(r.min, (c[r.cle] as number) - r.pas) }))} />
               <Text style={styles.valeur}>
-                {config[r.cle]}
-                {r.unite}
+                {r.unite === 's' && config[r.cle] >= 60 ? mmss(config[r.cle]) : `${config[r.cle]}${r.unite}`}
               </Text>
-              <Pas libelle="+" onPress={() => setConfig((c) => ({ ...c, [r.cle]: c[r.cle] + r.pas }))} />
+              <Pas libelle="+" onPress={() => setConfig((c) => ({ ...c, [r.cle]: (c[r.cle] as number) + r.pas }))} />
             </View>
           ))}
         </Carte>
