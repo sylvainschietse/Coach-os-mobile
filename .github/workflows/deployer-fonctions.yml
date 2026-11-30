@@ -10,7 +10,7 @@ on:
       fonctions:
         description: Fonctions à déployer, séparées par des espaces (« toutes » pour toutes)
         type: string
-        default: acces-client analyser-repas creer-seance lire-recette lire-seance ranger-entretien rediger-compte-rendu
+        default: acces-client analyser-repas creer-seance lire-balance lire-recette lire-seance ranger-entretien rediger-compte-rendu
 
 permissions:
   contents: read
