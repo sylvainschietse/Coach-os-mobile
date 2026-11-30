@@ -214,7 +214,7 @@ export function PersonnelNutrition({ data, vue, coach = false }: { data: Donnees
         setSteps(saved.steps || '');
         setIngredients(saved.ingredients || []);
         setEditing(saved.editing || '');
-        if (saved.f?.name || saved.f?.barcode) setFoodOpen(true);
+        // La fenêtre d'ajout n'est jamais rouverte d'office : l'aliment repris l'attend, prérempli, au prochain appui sur « Ajouter ».
         // Repris de l'appareil, pas encore retouché : déjà sauvegardé, il ne déclenche pas « Saisie non enregistrée ».
       }
       draftLoaded.current = true;
