@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from '@/ui/icones';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { activites } from '@/data/activites';
 import { entrainement } from '@/data/entrainement';
 import { aujourdhuiParis } from '@/domain/entrainement';
 import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, chargeEtReps, meilleurRm, phraseProgres, serieForce, signeForce, type PointForce, type SerieForce } from '@/domain/force';
@@ -22,17 +23,23 @@ const BLEU = univers.bleu;
 /** Pas de « Jour » ici : une courbe d'un seul jour ne montre rien. */
 const PERIODES_CLIENT = PERIODES.filter((p) => p.cle !== 'jour');
 
-export function MaForce({ clientId }: { clientId: string }) {
+/**
+ * pourCoach : la même vue ouverte par le coach depuis Fiche client › Suivi › Force, avec le prénom du client à la place
+ * du « tu ».
+ */
+export function MaForce({ clientId, pourCoach }: { clientId: string; pourCoach?: { prenom: string } }) {
+  const prenom = pourCoach?.prenom.trim() || (pourCoach ? 'ton client' : undefined);
   const aujourdhui = aujourdhuiParis();
   const { donnee, erreur, recharger } = useCharger(async () => {
-    const e = await entrainement.espaceClient(clientId);
+    // Les séances du programme, et celles notées hors programme (activités libres) avec leurs exercices.
+    const [e, libres] = await Promise.all([entrainement.espaceClient(clientId), activites.liste(clientId, 500).catch(() => [])]);
     // Les exercices où le client a le plus progressé d'abord : c'est ce qu'il a envie de voir.
     const gain = (s: SerieForce) => depuisLeDebut(s.points)?.gain ?? 0;
-    return courbesExercices(e.realisations)
+    return courbesExercices(e.realisations, libres)
       .map(serieForce)
       .filter((s) => s.points.length)
       .sort((a, b) => (a.mesure === 'charge' ? 0 : 1) - (b.mesure === 'charge' ? 0 : 1) || gain(b) - gain(a));
-  }, `ma-force-${clientId}`);
+  }, `ma-force-${pourCoach ? 'coach-' : ''}${clientId}`);
   const [periode, setPeriode] = useState<Periode>('mois');
   const [ancre, setAncre] = useState(aujourdhui);
   const [choix, setChoix] = useState<string>();
@@ -46,8 +53,12 @@ export function MaForce({ clientId }: { clientId: string }) {
   if (!donnee.length)
     return (
       <Carte>
-        <SousTitre>Tes courbes arrivent bientôt</SousTitre>
-        <Texte doux>Note tes charges ou tes répétitions pendant tes séances : chaque exercice aura sa courbe ici, et tu verras ta force monter.</Texte>
+        <SousTitre>{prenom ? 'Pas encore de courbe' : 'Tes courbes arrivent bientôt'}</SousTitre>
+        <Texte doux>
+          {prenom
+            ? `Dès que ${prenom} notera ses charges ou ses répétitions en séance, chaque exercice aura sa courbe ici.`
+            : 'Note tes charges ou tes répétitions pendant tes séances : chaque exercice aura sa courbe ici, et tu verras ta force monter.'}
+        </Texte>
       </Carte>
     );
 
@@ -72,8 +83,10 @@ export function MaForce({ clientId }: { clientId: string }) {
         </Text>
         <Text style={styles.bandeauTexte}>
           {enProgres
-            ? `Tu as progressé sur ${enProgres} exercice${enProgres > 1 ? 's' : ''} sur ${donnee.length} depuis ta première séance.`
-            : 'Refais tes exercices en notant tes charges : la progression s’affichera ici.'}
+            ? `${prenom ? `${prenom} a` : 'Tu as'} progressé sur ${enProgres} exercice${enProgres > 1 ? 's' : ''} sur ${donnee.length} depuis ${prenom ? 'sa' : 'ta'} première séance.`
+            : prenom
+              ? 'Pas encore de progrès mesurable : il faut le même exercice noté au moins deux fois.'
+              : 'Refais tes exercices en notant tes charges : la progression s’affichera ici.'}
         </Text>
       </View>
 
@@ -177,7 +190,7 @@ export function MaForce({ clientId }: { clientId: string }) {
             />
             {enRm && (
               <Texte doux style={{ fontSize: 13 }}>
-                Estimation de ce que tu pourrais soulever une seule fois, calculée d’après ta meilleure série du jour (formule d’Epley). Plus fiable sous
+                Estimation de ce que {prenom ?? 'tu'} pourrai{prenom ? 't' : 's'} soulever une seule fois, calculée d’après {prenom ? 'sa' : 'ta'} meilleure série du jour (formule d’Epley). Plus fiable sous
                 10 répétitions : ce n’est pas un test à faire seul.
               </Texte>
             )}
@@ -189,11 +202,11 @@ export function MaForce({ clientId }: { clientId: string }) {
           </Texte>
         )}
         <View style={styles.depuis}>
-          <Texte style={{ fontSize: 14 }}>{phraseProgres(serie, debut, dateCourte)}</Texte>
+          <Texte style={{ fontSize: 14 }}>{phraseProgres(serie, debut, dateCourte, prenom)}</Texte>
         </View>
       </Carte>
       <Texte doux style={{ fontSize: 13 }}>
-        Chaque point, c’est ta meilleure série du jour. Touche un point pour voir la charge et les répétitions.
+        Chaque point, c’est {prenom ? 'sa' : 'ta'} meilleure série du jour. Touche un point pour voir la charge et les répétitions.
       </Texte>
     </View>
   );

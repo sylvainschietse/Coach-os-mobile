@@ -41,6 +41,9 @@ import { useCharger } from '@/lib/useCharger';
 
 import { DetailSeanceModale, type SeanceOuverte } from '../entrainement/suivi-client';
 import { Courbe } from './courbe';
+import { MaForce } from './ma-force';
+import { UniversPage } from '../univers';
+import { Modale } from '../crm/dossier';
 import { CycleCoach } from './mon-cycle';
 import { couleurs, espace, polices } from '../theme';
 import { etatA11y } from '@/lib/accessibilite';
@@ -103,7 +106,7 @@ function useDonnees(clientId: string) {
       realisations: resultats.realisations,
       prescriptions: resultats.prescriptions,
       activites: libres,
-      courbes: courbesExercices(resultats.realisations),
+      courbes: courbesExercices(resultats.realisations, libres),
       mensurations,
       records,
       releve,
@@ -192,7 +195,7 @@ export function SuiviCoach({ clientId, prenom }: { clientId: string; prenom: str
           {/* Glisser les blocs vers la droite remonte d'une période (semaine, mois…), vers la gauche avance : comme ‹ ›. */}
           <Glisser onPrecedent={() => setAncre(decaler(periode, ancre, -1))} onSuivant={avancer ? () => setAncre(decaler(periode, ancre, 1)) : undefined}>
             {(domaine === 'tout' || domaine === 'seances') && <BlocSeances d={d} f={f} />}
-            {(domaine === 'tout' || domaine === 'force') && <BlocForce d={d} f={f} />}
+            {(domaine === 'tout' || domaine === 'force') && <BlocForce d={d} f={f} clientId={clientId} prenom={prenom} />}
             {(domaine === 'tout' || domaine === 'corps') && <BlocCorps d={d} f={f} />}
             {(domaine === 'tout' || domaine === 'bien-etre') && <BlocBienEtre d={d} f={f} />}
             {(domaine === 'tout' || domaine === 'nutrition') && <BlocNutrition d={d} f={f} />}
@@ -347,8 +350,13 @@ function BlocSeances({ d, f }: { d: Donnees; f: Fenetre }) {
   );
 }
 
-function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
+/** Puces visibles dans le bloc ; les autres exercices s'ouvrent dans la vue complète. */
+const PUCES_FORCE = 6;
+
+function BlocForce({ d, f, clientId, prenom }: { d: Donnees; f: Fenetre; clientId: string; prenom: string }) {
   const [choix, setChoix] = useState<string>();
+  // Tous les exercices et leurs courbes, comme le client les voit dans Progrès › Ma force.
+  const [complet, setComplet] = useState(false);
   // Même lecture que Progrès › Ma force côté client (domain/force).
   const series = exercicesDeLaPeriode(d.courbes.map(serieForce), f.debut, f.fin);
   const serie = series.find((c) => c.exerciceId === choix) ?? series[0];
@@ -374,7 +382,7 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
     >
       {series.length > 1 && (
         <View style={styles.choix}>
-          {series.slice(0, 6).map((c) => (
+          {series.slice(0, PUCES_FORCE).map((c) => (
             <Pressable
               key={c.exerciceId}
               accessibilityRole="button"
@@ -387,6 +395,11 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
               </Text>
             </Pressable>
           ))}
+          {series.length > PUCES_FORCE && (
+            <Pressable accessibilityRole="button" onPress={() => setComplet(true)} style={styles.choixPuce}>
+              <Text style={styles.choixTexte}>+ {series.length - PUCES_FORCE} autres</Text>
+            </Pressable>
+          )}
         </View>
       )}
       {dedans.length ? (
@@ -401,6 +414,20 @@ function BlocForce({ d, f }: { d: Donnees; f: Fenetre }) {
         </Panneau>
       ) : (
         <Vide>{serie.nom} n’a pas été fait sur cette période.</Vide>
+      )}
+      <Pressable accessibilityRole="button" onPress={() => setComplet(true)} style={({ pressed }) => [styles.boutonBlanc, pressed && { opacity: 0.85 }]}>
+        <Text style={[styles.boutonBlancTexte, { color: TEINTES.force }]}>
+          Voir {series.length > 1 ? `ses ${series.length} exercices` : 'l’exercice'} et leurs courbes
+        </Text>
+        <ChevronRight size={16} color={TEINTES.force} />
+      </Pressable>
+      {complet && (
+        <Modale titre={`Force de ${prenom || 'ton client'}`} onFermer={() => setComplet(false)}>
+          {/* Les puces en bleu, comme côté client (Progrès). */}
+          <UniversPage cle="bleu">
+            <MaForce clientId={clientId} pourCoach={{ prenom }} />
+          </UniversPage>
+        </Modale>
       )}
     </Bloc>
   );
@@ -702,6 +729,8 @@ const styles = StyleSheet.create({
   choixPuce: { minHeight: 32, maxWidth: 180, paddingHorizontal: 10, borderRadius: 999, backgroundColor: blanc(0.16), justifyContent: 'center' },
   choixActif: { backgroundColor: couleurs.carte },
   choixTexte: { fontFamily: polices.texteGras, fontSize: 12, color: couleurs.carte },
+  boutonBlanc: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 14, backgroundColor: couleurs.carte, paddingHorizontal: 12 },
+  boutonBlancTexte: { fontFamily: polices.texteGras, fontSize: 14 },
   tuiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   // Trois par ligne : les mesures de la balance passent à la ligne au lieu de s'écraser.
   tuile: { flexBasis: '30%', flexGrow: 1, minWidth: 0, borderRadius: 14, padding: 10, backgroundColor: blanc(0.14), gap: 2 },
