@@ -14,7 +14,7 @@ export const CHAMPS_MENSURATIONS: { cle: ChampMensuration; libelle: string; unit
   { cle: 'tourCuisseCm', libelle: 'Tour de cuisse', unite: 'cm', min: 20, max: 150 },
   { cle: 'masseMaigreKg', libelle: 'Masse maigre', unite: 'kg', min: 10, max: 200, composition: true },
   { cle: 'muscleSquelettiquePct', libelle: 'Muscle squelettique', unite: '%', min: 5, max: 80, composition: true },
-  { cle: 'graisseViscerale', libelle: 'Graisse viscérale', unite: 'indice', min: 1, max: 59, composition: true },
+  { cle: 'graisseViscerale', libelle: 'Graisse viscérale', unite: '', min: 1, max: 59, composition: true },
   { cle: 'graisseSousCutaneePct', libelle: 'Graisse sous-cutanée', unite: '%', min: 2, max: 70, composition: true },
   { cle: 'eauCorporelleKg', libelle: 'Eau corporelle', unite: 'kg', min: 5, max: 150, composition: true },
   { cle: 'masseOsseuseKg', libelle: 'Masse osseuse', unite: 'kg', min: 0.5, max: 10, composition: true },

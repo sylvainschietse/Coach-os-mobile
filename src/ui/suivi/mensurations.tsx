@@ -139,7 +139,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
         {CHAMPS_MENSURATIONS.filter((c) => !c.composition || composition).map((c) => (
           <View key={c.cle} style={{ flexBasis: '46%', flexGrow: 1 }}>
             <ChampTexte
-              libelle={`${c.libelle} (${c.unite})`}
+              libelle={c.unite ? `${c.libelle} (${c.unite})` : `${c.libelle} (indice)`}
               type="nombre"
               valeur={valeurs[c.cle] ?? ''}
               onChange={(t) => setValeurs({ ...valeurs, [c.cle]: t })}
@@ -222,7 +222,7 @@ function Taille({ clientId, saisie, poidsKg }: { clientId: string; saisie: boole
 
 function Ligne({ m, onSupprime }: { m: Mensuration; onSupprime: () => void }) {
   const [confirmer, setConfirmer] = useState(false);
-  const valeurs = CHAMPS_MENSURATIONS.filter((c) => m[c.cle] !== undefined).map((c) => `${c.libelle} ${formaterNombre(m[c.cle] as number)} ${c.unite}`);
+  const valeurs = CHAMPS_MENSURATIONS.filter((c) => m[c.cle] !== undefined).map((c) => `${c.libelle} ${formaterNombre(m[c.cle] as number)} ${c.unite}`.trimEnd());
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: couleurs.bordure, paddingTop: espace(2), gap: espace(1) }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -263,27 +263,49 @@ function Ligne({ m, onSupprime }: { m: Mensuration; onSupprime: () => void }) {
 
 type EvolutionChamp = { c: (typeof CHAMPS_MENSURATIONS)[number]; e: NonNullable<ReturnType<typeof evolution>> };
 
-/** Une courbe à la fois : le client choisit la mesure, l'écart depuis la première mesure est en tête. */
+/**
+ * Une courbe à la fois : le client choisit la mesure (mensurations, puis composition corporelle de la balance), l'écart
+ * depuis la première mesure est en tête. Une mesure notée une seule fois a déjà sa puce : sa courbe se dessine à la suivante.
+ */
 function Evolution({ evolutions }: { evolutions: EvolutionChamp[] }) {
   const [cle, setCle] = useState(evolutions[0].c.cle);
   const { c, e } = evolutions.find((x) => x.c.cle === cle) ?? evolutions[0];
+  const groupes = [
+    { titre: 'Mensurations', liste: evolutions.filter((x) => !x.c.composition) },
+    { titre: 'Composition corporelle', liste: evolutions.filter((x) => x.c.composition) },
+  ].filter((g) => g.liste.length);
   return (
     <Carte>
       <SousTitre>Évolution</SousTitre>
-      <Puces>
-        {evolutions.map((x) => (
-          <Puce key={x.c.cle} libelle={x.c.libelle} actif={x.c.cle === c.cle} onPress={() => setCle(x.c.cle)} />
-        ))}
-      </Puces>
+      {groupes.map((g) => (
+        <View key={g.titre} style={{ gap: espace(2) }}>
+          {groupes.length > 1 && (
+            <Texte doux style={{ fontSize: 13 }}>
+              {g.titre}
+            </Texte>
+          )}
+          <Puces>
+            {g.liste.map((x) => (
+              <Puce key={x.c.cle} libelle={x.c.libelle} actif={x.c.cle === c.cle} onPress={() => setCle(x.c.cle)} />
+            ))}
+          </Puces>
+        </View>
+      ))}
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: espace(2), flexWrap: 'wrap' }}>
         <Texte style={{ fontSize: 26, fontFamily: polices.texteGras }}>
           {formaterNombre(e.dernier.valeur)} {c.unite}
         </Texte>
         <Texte doux style={{ fontSize: 14 }}>
-          {signe(e.ecart)} {c.unite} depuis le {formaterDate(e.premier.date)}
+          {e.points.length > 1 ? `${`${signe(e.ecart)} ${c.unite}`.trimEnd()} depuis le ${formaterDate(e.premier.date)}` : `le ${formaterDate(e.dernier.date)}`}
         </Texte>
       </View>
-      <Courbe key={c.cle} points={e.points} unite={c.unite} libelle={c.libelle} />
+      {e.points.length > 1 ? (
+        <Courbe key={c.cle} points={e.points} unite={c.unite} libelle={c.libelle} />
+      ) : (
+        <Texte doux style={{ fontSize: 14 }}>
+          Une seule mesure pour l’instant : la courbe se dessine dès la prochaine.
+        </Texte>
+      )}
     </Carte>
   );
 }
@@ -294,7 +316,7 @@ export function Mensurations({ clientId, saisie = true, parCoach }: { clientId: 
   const evolutions = donnee
     ? CHAMPS_MENSURATIONS.flatMap((c): EvolutionChamp[] => {
         const e = evolution(donnee, c.cle);
-        return e && e.points.length > 1 ? [{ c, e }] : [];
+        return e ? [{ c, e }] : [];
       })
     : [];
 
