@@ -37,7 +37,13 @@
         "track": "internal",
         "releaseStatus": "draft"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6841051500",
+        "appleTeamId": "28MR3PSLWF",
+        "ascApiKeyPath": "./asc-api-key.p8",
+        "ascApiKeyId": "8R93875RG4",
+        "ascApiKeyIssuerId": "7afaa55f-f557-4b27-9530-73b1e3fb2adb"
+      }
     }
   }
 }
