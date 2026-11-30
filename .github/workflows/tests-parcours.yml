@@ -119,12 +119,12 @@ jobs:
             xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
             xcrun simctl install "$UDID" "$APP"
             # L'appli doit rester ouverte 20 s après son lancement ; sinon on montre pourquoi elle s'est fermée.
-            xcrun simctl launch "$UDID" com.coachgo.app; sleep 20
-            if xcrun simctl spawn "$UDID" launchctl list | grep -q com.coachgo.app; then
+            xcrun simctl launch "$UDID" fr.coachgo.app; sleep 20
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q fr.coachgo.app; then
               scripts/parcours-maestro.sh "$CLE" ios || ECHECS=$((ECHECS + $?))
             else
               echo "::error::L'appli se ferme au lancement sur $MODELE"
-              xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "CoachGo" OR eventMessage CONTAINS "com.coachgo.app"' | grep -iE "error|fault|exception|crash|terminat|abort|fatal" | head -80
+              xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "CoachGo" OR eventMessage CONTAINS "fr.coachgo.app"' | grep -iE "error|fault|exception|crash|terminat|abort|fatal" | head -80
               for F in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1); do echo "== $F"; grep -A12 '"termination"' "$F"; done
               ECHECS=$((ECHECS + 1))
             fi
