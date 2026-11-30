@@ -11,9 +11,14 @@ export interface Pesee {
   poidsKg?: number;
   masseGrassePct?: number;
   tourTailleCm?: number;
+  masseMaigreKg?: number;
+  eauCorporelleKg?: number;
+  masseOsseuseKg?: number;
+  metabolismeBaseKcal?: number;
 }
 
-const CHAMPS = ['poidsKg', 'masseGrassePct', 'tourTailleCm'] as const;
+/** Ce qu'Apple Santé et Health Connect savent transmettre. Graisse viscérale, muscle, protéines, âge métabolique restent dans l'appli de la balance. */
+const CHAMPS = ['poidsKg', 'masseGrassePct', 'tourTailleCm', 'masseMaigreKg', 'eauCorporelleKg', 'masseOsseuseKg', 'metabolismeBaseKcal'] as const;
 type ChampBalance = (typeof CHAMPS)[number];
 
 const PREFIXE = 'balance:';
@@ -21,7 +26,7 @@ export const envoiBalance = (jour: string) => `${PREFIXE}${jour}`;
 export const estDeLaBalance = (m: Pick<Mensuration, 'envoiId'>) => !!m.envoiId?.startsWith(PREFIXE);
 
 const bornes = (cle: ChampBalance) => CHAMPS_MENSURATIONS.find((c) => c.cle === cle)!;
-const arrondi = (n: number) => Math.round(n * 10) / 10;
+const arrondi = (cle: ChampBalance, n: number) => (cle === 'metabolismeBaseKcal' ? Math.round(n) : Math.round(n * 10) / 10);
 
 /**
  * Une ligne par jour (heure de Paris) : pour chaque mesure, la première de la journée, celle du matin à jeun.
@@ -37,7 +42,7 @@ export function peseesParJour(pesees: Pesee[]): Map<string, Partial<Record<Champ
       const v = p[cle];
       const { min, max } = bornes(cle);
       if (ligne[cle] !== undefined || v === undefined || !Number.isFinite(v) || v < min || v > max) continue;
-      ligne[cle] = arrondi(v);
+      ligne[cle] = arrondi(cle, v);
     }
     if (Object.keys(ligne).length) jours.set(jour, ligne);
   }

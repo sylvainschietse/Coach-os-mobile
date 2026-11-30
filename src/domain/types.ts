@@ -195,6 +195,17 @@ export interface Mensuration {
   tourPoitrineCm?: number;
   tourBrasCm?: number;
   tourCuisseCm?: number;
+  /** Composition corporelle : balance connectée (Apple Santé, Health Connect), capture de l'appli de la balance ou saisie. */
+  masseMaigreKg?: number;
+  eauCorporelleKg?: number;
+  masseOsseuseKg?: number;
+  metabolismeBaseKcal?: number;
+  /** Indice de graisse viscérale affiché par la balance (1 à 59). */
+  graisseViscerale?: number;
+  muscleSquelettiquePct?: number;
+  proteinesPct?: number;
+  graisseSousCutaneePct?: number;
+  ageMetabolique?: number;
   note?: string;
   /** Mesure ajoutée toute seule : « balance:2026-11-29 » (balance connectée), « nutrition:… » (poids du profil). Vide : saisie à la main. */
   envoiId?: string;

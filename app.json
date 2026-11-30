@@ -34,7 +34,11 @@
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_WEIGHT",
-        "android.permission.health.READ_BODY_FAT"
+        "android.permission.health.READ_BODY_FAT",
+        "android.permission.health.READ_LEAN_BODY_MASS",
+        "android.permission.health.READ_BODY_WATER_MASS",
+        "android.permission.health.READ_BONE_MASS",
+        "android.permission.health.READ_BASAL_METABOLIC_RATE"
       ]
     },
     "web": {
@@ -106,7 +110,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "CoachGo lit tes entraînements (machines Technogym, montre, applis de sport) et les pesées de ta balance connectée (poids, masse grasse, tour de taille) pour que ton coach suive tes séances et tes mesures.",
+          "NSHealthShareUsageDescription": "CoachGo lit tes entraînements (machines Technogym, montre, applis de sport) et les pesées de ta balance connectée (poids, masse grasse, masse maigre, tour de taille) pour que ton coach suive tes séances et tes mesures.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }

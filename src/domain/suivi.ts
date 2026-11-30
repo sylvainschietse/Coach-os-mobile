@@ -3,7 +3,8 @@ import type { JournalNutrition, Mensuration, PlanNutrition, RealisationDetail, R
 
 export type ChampMensuration = Exclude<keyof Mensuration, 'id' | 'clientId' | 'date' | 'note' | 'envoiId'>;
 
-export const CHAMPS_MENSURATIONS: { cle: ChampMensuration; libelle: string; unite: string; min: number; max: number }[] = [
+/** `composition` : mesure de la balance (impédancemètre), rangée dans un volet à part du formulaire de saisie. */
+export const CHAMPS_MENSURATIONS: { cle: ChampMensuration; libelle: string; unite: string; min: number; max: number; composition?: boolean }[] = [
   { cle: 'poidsKg', libelle: 'Poids', unite: 'kg', min: 20, max: 400 },
   { cle: 'masseGrassePct', libelle: 'Masse grasse', unite: '%', min: 2, max: 75 },
   { cle: 'tourTailleCm', libelle: 'Tour de taille', unite: 'cm', min: 30, max: 250 },
@@ -11,6 +12,15 @@ export const CHAMPS_MENSURATIONS: { cle: ChampMensuration; libelle: string; unit
   { cle: 'tourPoitrineCm', libelle: 'Tour de poitrine', unite: 'cm', min: 30, max: 250 },
   { cle: 'tourBrasCm', libelle: 'Tour de bras', unite: 'cm', min: 10, max: 100 },
   { cle: 'tourCuisseCm', libelle: 'Tour de cuisse', unite: 'cm', min: 20, max: 150 },
+  { cle: 'masseMaigreKg', libelle: 'Masse maigre', unite: 'kg', min: 10, max: 200, composition: true },
+  { cle: 'muscleSquelettiquePct', libelle: 'Muscle squelettique', unite: '%', min: 5, max: 80, composition: true },
+  { cle: 'graisseViscerale', libelle: 'Graisse viscérale', unite: 'indice', min: 1, max: 59, composition: true },
+  { cle: 'graisseSousCutaneePct', libelle: 'Graisse sous-cutanée', unite: '%', min: 2, max: 70, composition: true },
+  { cle: 'eauCorporelleKg', libelle: 'Eau corporelle', unite: 'kg', min: 5, max: 150, composition: true },
+  { cle: 'masseOsseuseKg', libelle: 'Masse osseuse', unite: 'kg', min: 0.5, max: 10, composition: true },
+  { cle: 'proteinesPct', libelle: 'Protéines', unite: '%', min: 2, max: 40, composition: true },
+  { cle: 'metabolismeBaseKcal', libelle: 'Métabolisme de base', unite: 'kcal', min: 500, max: 5000, composition: true },
+  { cle: 'ageMetabolique', libelle: 'Âge métabolique', unite: 'ans', min: 10, max: 100, composition: true },
 ];
 
 /** Lit un nombre saisi au clavier français (« 72,5 »). Vide = non mesuré, pas zéro. */
