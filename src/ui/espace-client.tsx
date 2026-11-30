@@ -25,6 +25,7 @@ import { BandeauDemo, BarreClient, Hero, useMargeBarre, Selecteur, type OngletDe
 import { Carte, Texte } from './composants';
 import { CarteBadges, CarteSerie, FeteBadges, MesBadges } from './motivation/badges';
 import { TuilesDuJour } from './suivi/calories-jour';
+import { MaForce } from './suivi/ma-force';
 import { MaJournee } from './suivi/ma-journee';
 import { MonCycle } from './suivi/mon-cycle';
 import { BilanSemaine } from './suivi/bilan-semaine';
@@ -41,7 +42,7 @@ import { BulleAstuce } from './aide/astuce';
 
 /** « moi » n'est plus dans la barre : c'est la page Mon compte, ouverte depuis l'avatar (ou un lien qui la demande). */
 export type OngletClient = 'accueil' | 'programme' | 'suivi' | 'nutrition' | 'moi';
-type RubriqueProgres = 'badges' | 'hebdo' | 'mesures' | 'pr' | 'quotidien' | 'cycle' | 'objectifs' | 'sport';
+type RubriqueProgres = 'badges' | 'hebdo' | 'force' | 'mesures' | 'pr' | 'quotidien' | 'cycle' | 'objectifs' | 'sport';
 
 const ONGLETS: OngletDef<OngletClient>[] = [
   { cle: 'accueil', libelle: 'Aujourd’hui', icone: Home },
@@ -68,6 +69,7 @@ const PLEINE = { fond: BLEU.fonce, encre: couleurs.blanc, accent: couleurs.blanc
 const BLANCHE = { fond: couleurs.carte, encre: couleurs.texte, accent: BLEU.fonce };
 const RUBRIQUES: { cle: Exclude<RubriqueProgres, 'badges'>; titre: string; detail: string; icone: LucideIcon; fond: string; encre: string; accent: string }[] = [
   { cle: 'hebdo', titre: 'Ma semaine', detail: 'Le bilan à remplir pour ton coach', icone: CalendarCheck, ...PLEINE },
+  { cle: 'force', titre: 'Ma force', detail: 'Tes charges qui montent, exercice par exercice', icone: Dumbbell, ...BLANCHE },
   { cle: 'mesures', titre: 'Mon corps', detail: 'Mesures, courbes et photos', icone: Ruler, ...BLANCHE },
   { cle: 'pr', titre: 'Mes records', detail: 'Tes meilleures perfs', icone: Award, ...BLANCHE },
   { cle: 'quotidien', titre: 'Ma journée', detail: 'Sommeil, eau, stress, énergie…', icone: Moon, ...BLANCHE },
@@ -75,10 +77,11 @@ const RUBRIQUES: { cle: Exclude<RubriqueProgres, 'badges'>; titre: string; detai
   { cle: 'cycle', titre: 'Mon cycle', detail: 'Prochaines règles, énergie et séances selon ta phase', icone: Flower2, ...BLANCHE },
   { cle: 'sport', titre: 'Synchroniser ma montre', detail: 'Pas, sommeil et sorties', icone: Watch, ...BLANCHE },
 ];
-const PLEINE_LARGEUR: RubriqueProgres[] = ['hebdo', 'cycle', 'sport'];
+const PLEINE_LARGEUR: RubriqueProgres[] = ['hebdo', 'force', 'cycle', 'sport'];
 const TITRES: Record<RubriqueProgres, string> = {
   badges: 'Mes badges',
   hebdo: 'Ma semaine',
+  force: 'Ma force',
   mesures: 'Mon corps',
   pr: 'Mes records',
   quotidien: 'Ma journée',
@@ -266,6 +269,7 @@ export function EspaceClient({
                   <Photos key={`photos-${clientId}`} clientId={clientId} proprietaire={!apercu} />
                 </View>
               )}
+              {rubrique === 'force' && <MaForce key={clientId} clientId={clientId} />}
               {rubrique === 'pr' && <Records key={clientId} clientId={clientId} />}
               {/* En aperçu, le coach peut aussi noter une journée pour son client (pendant une séance, par exemple). */}
               {rubrique === 'quotidien' && <Quotidien key={clientId} clientId={clientId} cibles parCoach={!!apercu} />}
