@@ -29,7 +29,7 @@ type Brouillon = {
 const vide = (): Brouillon => ({ libelle: '', unite: 'kg', valeur: '', repetitions: '1', date: formaterDate(jourLocal(new Date())), note: '', reference: false });
 
 function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: () => void; parCoach?: boolean }) {
-  const realisations = useCharger(() => depot.realisationsDuClient(clientId), clientId);
+  const realisations = useCharger(() => depot.realisationsDuClient(clientId), `realisations-${clientId}`);
   const [b, setB] = useState<Brouillon>(vide);
   const [choix, setChoix] = useState(false);
   const [erreurs, setErreurs] = useState<string[]>([]);
@@ -147,7 +147,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
 /** parCoach : le coach saisit pour son client (performance faite en séance), derrière un bouton pour garder l'écran court. */
 export function Records({ clientId, saisie = true, parCoach }: { clientId: string; saisie?: boolean; parCoach?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
-  const { donnee, erreur, recharger } = useCharger(() => depot.records(clientId), clientId);
+  const { donnee, erreur, recharger } = useCharger(() => depot.records(clientId), `records-${clientId}`);
   const [confirmer, setConfirmer] = useState<string>();
   const [erreurReference, setErreurReference] = useState<string>();
   async function choisirReference(id: string) {

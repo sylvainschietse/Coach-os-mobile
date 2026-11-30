@@ -46,7 +46,7 @@ function VuePlan({ plan }: { plan: PlanNutrition }) {
 /** Plan nutrition du client : écrit par le coach, lu par le client. */
 export function PlanNutritionCarte({ clientId, modifiable }: { clientId: string; modifiable: boolean }) {
   // null tant que ça charge ; { plan: null } quand le coach n'a pas encore fait de plan.
-  const { donnee, erreur, recharger } = useCharger(async () => ({ plan: await depot.planNutrition(clientId) }), clientId);
+  const { donnee, erreur, recharger } = useCharger(async () => ({ plan: await depot.planNutrition(clientId) }), `plan-nutrition-${clientId}`);
   const plan = donnee ? donnee.plan : undefined;
   const [edition, setEdition] = useState(false);
   const [valeurs, setValeurs] = useState<Record<string, string>>({});
@@ -195,7 +195,7 @@ function SaisieDuJour({ clientId, existant, onAjoute }: { clientId: string; exis
 
 /** Journal nutrition : le client note sa journée, le coach voit les 7 derniers jours. */
 export function JournalNutritionVue({ clientId, saisie }: { clientId: string; saisie: boolean }) {
-  const { donnee, erreur, recharger } = useCharger(() => depot.journalNutrition(clientId), clientId);
+  const { donnee, erreur, recharger } = useCharger(() => depot.journalNutrition(clientId), `journal-nutrition-${clientId}`);
   const aujourdhui = jourLocal(new Date());
   const resume = donnee ? resumeJournal(donnee, 7, aujourdhui) : undefined;
   return (

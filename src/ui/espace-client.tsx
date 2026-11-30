@@ -23,6 +23,7 @@ import { MonCompte } from './mon-compte';
 import { NutritionProfil } from './nutrition/nutrition-differee';
 import { BandeauDemo, BarreClient, Hero, useMargeBarre, Selecteur, type OngletDef } from './coque';
 import { Carte, Texte } from './composants';
+import { GardeEcran } from './garde-ecran';
 import { CarteBadges, CarteSerie, FeteBadges, MesBadges } from './motivation/badges';
 import { TuilesDuJour } from './suivi/calories-jour';
 import { MaForce } from './suivi/ma-force';
@@ -145,7 +146,7 @@ export function EspaceClient({
   const defilement = useRef<ComponentRef<typeof ScrollView>>(null);
   const abo = useCharger(() => abonnements.lire(clientId), `abo-${clientId}`);
   // « Mon cycle » est masqué pour un client dont le profil indique « homme ».
-  const profilNutrition = useCharger(() => alimentation.profil(clientId).catch(() => null), `profil-nutrition-${clientId}`);
+  const profilNutrition = useCharger(() => alimentation.profil(clientId).catch(() => null), `profil-alimentation-${clientId}`);
 
   const enHaut = useCallback(() => defilement.current?.scrollTo({ y: 0, animated: false }), []);
   useEffect(() => {
@@ -260,23 +261,26 @@ export function EspaceClient({
               <Text accessibilityRole="header" style={{ fontFamily: polices.titre, fontSize: 38, color: couleurs.texte, marginTop: -8 }}>
                 {TITRES[rubrique]}
               </Text>
-              {rubrique === 'badges' && <MesBadges key={clientId} clientId={clientId} />}
-              {rubrique === 'hebdo' && <BilanSemaine key={clientId} clientId={clientId} apercu={!!apercu} />}
-              {/* Les photos de progression accompagnent les mesures : une seule rubrique. */}
-              {rubrique === 'mesures' && (
-                <View style={{ gap: espace(6) }}>
-                  <Mensurations key={clientId} clientId={clientId} />
-                  <Photos key={`photos-${clientId}`} clientId={clientId} proprietaire={!apercu} />
-                </View>
-              )}
-              {rubrique === 'force' && <MaForce key={clientId} clientId={clientId} />}
-              {rubrique === 'pr' && <Records key={clientId} clientId={clientId} />}
-              {/* En aperçu, le coach peut aussi noter une journée pour son client (pendant une séance, par exemple). */}
-              {rubrique === 'quotidien' && <Quotidien key={clientId} clientId={clientId} cibles parCoach={!!apercu} />}
-              {/* Données de santé : en aperçu, la coach ne voit que ce que la cliente partage. */}
-              {rubrique === 'cycle' && <MonCycle key={clientId} clientId={clientId} apercu={!!apercu} />}
-              {rubrique === 'objectifs' && <Objectifs key={clientId} clientId={clientId} apercu={!!apercu} />}
-              {rubrique === 'sport' && <Sport key={clientId} clientId={clientId} proprietaire={!apercu} />}
+              {/* Une rubrique qui plante affiche un message, pas une page blanche. */}
+              <GardeEcran nom={TITRES[rubrique]} cle={`${rubrique}-${clientId}`}>
+                {rubrique === 'badges' && <MesBadges key={clientId} clientId={clientId} />}
+                {rubrique === 'hebdo' && <BilanSemaine key={clientId} clientId={clientId} apercu={!!apercu} />}
+                {/* Les photos de progression accompagnent les mesures : une seule rubrique. */}
+                {rubrique === 'mesures' && (
+                  <View style={{ gap: espace(6) }}>
+                    <Mensurations key={clientId} clientId={clientId} />
+                    <Photos key={`photos-${clientId}`} clientId={clientId} proprietaire={!apercu} />
+                  </View>
+                )}
+                {rubrique === 'force' && <MaForce key={clientId} clientId={clientId} />}
+                {rubrique === 'pr' && <Records key={clientId} clientId={clientId} />}
+                {/* En aperçu, le coach peut aussi noter une journée pour son client (pendant une séance, par exemple). */}
+                {rubrique === 'quotidien' && <Quotidien key={clientId} clientId={clientId} cibles parCoach={!!apercu} />}
+                {/* Données de santé : en aperçu, la coach ne voit que ce que la cliente partage. */}
+                {rubrique === 'cycle' && <MonCycle key={clientId} clientId={clientId} apercu={!!apercu} />}
+                {rubrique === 'objectifs' && <Objectifs key={clientId} clientId={clientId} apercu={!!apercu} />}
+                {rubrique === 'sport' && <Sport key={clientId} clientId={clientId} proprietaire={!apercu} />}
+              </GardeEcran>
             </>
           )}
           {onglet === 'nutrition' && abo.donnee && <NutritionProfil key={clientId} clientId={clientId} optionNutrition={abo.donnee.optionNutrition} />}
