@@ -33,7 +33,16 @@ jobs:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
           if [ -z "$ASC_API_KEY_P8" ]; then echo "Secret ASC_API_KEY_P8 manquant"; exit 1; fi
-          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          # Remet la clé au format PEM (retours à la ligne perdus au copier-coller, \r, espaces).
+          python3 - <<'PY'
+          import os, re, textwrap
+          raw = os.environ["ASC_API_KEY_P8"].replace("\\n", "\n")
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", raw)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(textwrap.wrap(body, 64)) + "\n-----END PRIVATE KEY-----\n"
+          open(os.path.join(os.environ["RUNNER_TEMP"], "asc.p8"), "w").write(pem)
+          print("Clé : en-tête présent =", "BEGIN" in raw, "; longueur base64 =", len(body))
+          PY
           echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
       - name: Compte Expo utilisé
         run: eas whoami
