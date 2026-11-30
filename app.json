@@ -80,7 +80,9 @@
         {
           "microphonePermission": "CoachGo utilise le micro pour dicter tes demandes, filmer tes mouvements avec le son et enregistrer les réponses vocales du coach.",
           "speechRecognitionPermission": "CoachGo transcrit ta voix pour remplir les demandes aux assistants.",
-          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ],
       "expo-mail-composer",
@@ -111,7 +113,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "CoachGo lit tes entraînements (machines Technogym, montre, applis de sport) et les pesées de ta balance connectée (poids, masse grasse, masse maigre, tour de taille) pour que ton coach suive tes séances et tes mesures.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "CoachGo n'enregistre rien dans Santé sans ton accord. Cette autorisation n'est demandée que si tu choisis d'y ajouter une séance faite avec ton coach.",
           "background": false
         }
       ],
