@@ -29,6 +29,7 @@ async function lireEtat(): Promise<Etat> {
 
 export function BalanceConnectee({ clientId, onSynchro }: { clientId: string; onSynchro: () => void }) {
   const [etat, setEtat] = useState<Etat | null>(null);
+  const [incomplet, setIncomplet] = useState(false);
   const [derniere, setDerniere] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState('');
@@ -59,8 +60,10 @@ export function BalanceConnectee({ clientId, onSynchro }: { clientId: string; on
     let annule = false;
     (async () => {
       const e = await lireEtat();
+      const complet = Platform.OS !== 'android' || e !== 'branchee' || (await healthConnect.accesBalanceComplet());
       if (annule) return;
       setEtat(e);
+      setIncomplet(!complet);
       setDerniere(await derniereSynchroBalance(clientId));
       // Synchro automatique à l'ouverture de Mesures, une fois.
       if (e === 'branchee' && !auto.current) {
@@ -82,6 +85,7 @@ export function BalanceConnectee({ clientId, onSynchro }: { clientId: string; on
         return;
       }
       setEtat('branchee');
+      setIncomplet(Platform.OS === 'android' && !(await healthConnect.accesBalanceComplet()));
       await synchroniser();
     } catch (e) {
       setErreur(messageErreur(e));
@@ -101,7 +105,7 @@ export function BalanceConnectee({ clientId, onSynchro }: { clientId: string; on
       )}
       {etat === 'a_autoriser' && (
         <>
-          <Texte style={{ fontSize: 15 }}>Tu as une balance Renpho, Withings, Xiaomi ou Eufy ? Tes pesées peuvent remplir tes mesures toutes seules : poids et masse grasse.</Texte>
+          <Texte style={{ fontSize: 15 }}>Tu as une balance Renpho, Withings, Xiaomi ou Eufy ? Tes pesées peuvent remplir tes mesures toutes seules : poids, masse grasse, masse maigre et plus encore.</Texte>
           <Texte doux style={{ fontSize: 14 }}>
             {Platform.OS === 'ios'
               ? 'Dans l’appli de ta balance (Renpho Health : Moi › Applis tierces › Apple Santé), active d’abord l’envoi vers Apple Santé. Les 90 derniers jours seront importés.'
@@ -117,6 +121,7 @@ export function BalanceConnectee({ clientId, onSynchro }: { clientId: string; on
             {derniere ? ` · dernière synchro ${quand(derniere)}` : ''}. Ce que tu notes toi-même garde toujours la priorité. Ton coach voit tes courbes.
           </Texte>
           <Bouton libelle="Synchroniser maintenant" onPress={synchroniser} chargement={occupe} />
+          {incomplet && <Bouton variante="discret" libelle="Lire aussi masse maigre, eau, os et métabolisme" onPress={autoriser} />}
           <Bouton
             variante="discret"
             libelle={Platform.OS === 'ios' ? 'Réglages de l’iPhone' : 'Réglages Health Connect'}

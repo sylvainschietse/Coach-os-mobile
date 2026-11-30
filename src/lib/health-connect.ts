@@ -89,6 +89,12 @@ export async function demanderAccesBalance(): Promise<boolean> {
   return accesDepuis(accordees).includes('Weight');
 }
 
+/** Toutes les mesures de la balance sont-elles accordées ? (Les nouvelles s'ajoutent au fil des versions.) */
+export async function accesBalanceComplet(): Promise<boolean> {
+  const ok = await accesAccordes();
+  return LECTURES_BALANCE.every((t) => ok.includes(t));
+}
+
 /** Ouvre les réglages de Health Connect (pour retirer l'accès ou choisir les applis sources). */
 export function ouvrirReglages() {
   charger()?.openHealthConnectSettings();
