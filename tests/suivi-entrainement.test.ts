@@ -95,12 +95,12 @@ describe('évolutions', () => {
   const r1 = real('r1', '2026-10-06', [serie('squat', 0, 40, 10), serie('squat', 1, 42, 8)], { note: 6 });
   const r2 = real('r2', '2026-10-13', [serie('squat', 0, 45, 10)], { note: 8 });
 
-  it('une courbe par exercice : charge max, 1RM estimé, tonnage', () => {
+  it('une courbe par exercice : charge max et ses répétitions, 1RM estimé, tonnage', () => {
     const [squat] = courbesExercices([r2, r1]);
     expect(squat.nom).toBe('Squat');
     expect(squat.points).toEqual([
-      { date: '2026-10-06', chargeMax: 42, rm: 53.3, volume: 736, repetitions: 10, duree: undefined },
-      { date: '2026-10-13', chargeMax: 45, rm: 60, volume: 450, repetitions: 10, duree: undefined },
+      { date: '2026-10-06', chargeMax: 42, repsChargeMax: 8, rm: 53.3, volume: 736, repetitions: 10, duree: undefined },
+      { date: '2026-10-13', chargeMax: 45, repsChargeMax: 10, rm: 60, volume: 450, repetitions: 10, duree: undefined },
     ]);
   });
 

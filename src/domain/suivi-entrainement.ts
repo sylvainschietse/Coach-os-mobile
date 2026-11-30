@@ -148,6 +148,8 @@ export interface PointExercice {
   date: string;
   /** Charge la plus lourde soulevée ce jour-là. */
   chargeMax?: number;
+  /** Répétitions faites à cette charge (la meilleure série à la charge max) : « 85 kg × 6 ». */
+  repsChargeMax?: number;
   /** Force estimée (1RM, formule d'Epley) de la meilleure série. */
   rm?: number;
   /** Tonnage : somme des charges × répétitions. */
@@ -189,9 +191,14 @@ export function courbesExercices(realisations: RealisationLue[]): CourbeExercice
           const volume = series.reduce((t, s) => t + (s.valeurs.charge ?? 0) * (s.valeurs.repetitions ?? 0), 0);
           const reps = series.map((s) => s.valeurs.repetitions).filter((x): x is number => x !== undefined);
           const durees = series.map((s) => s.valeurs.duree).filter((x): x is number => x !== undefined);
+          const chargeMax = charges.length ? Math.max(...charges) : undefined;
+          const repsAuMax = series
+            .filter((s) => s.valeurs.charge === chargeMax && s.valeurs.repetitions !== undefined)
+            .map((s) => s.valeurs.repetitions as number);
           return {
             date,
-            chargeMax: charges.length ? Math.max(...charges) : undefined,
+            chargeMax,
+            repsChargeMax: repsAuMax.length ? Math.max(...repsAuMax) : undefined,
             rm: rms.some((x) => x !== undefined) ? Math.round(Math.max(...rms.map((x) => x ?? 0)) * 10) / 10 : undefined,
             volume: volume > 0 ? Math.round(volume) : undefined,
             repetitions: reps.length ? Math.max(...reps) : undefined,

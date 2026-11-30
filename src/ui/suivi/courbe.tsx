@@ -12,7 +12,20 @@ export type PointCourbe = { date: string; valeur: number };
 const jour = (d: string) => new Date(`${d}T12:00:00`).getTime();
 const dateCourte = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
-export function Courbe({ points, unite, libelle, couleur = couleurs.rouge }: { points: PointCourbe[]; unite: string; libelle: string; couleur?: string }) {
+/** texteValeur : ce qu'on lit pour le point touché (« 85 kg × 6 ») ; par défaut la valeur et l'unité. */
+export function Courbe({
+  points,
+  unite,
+  libelle,
+  couleur = couleurs.rouge,
+  texteValeur,
+}: {
+  points: PointCourbe[];
+  unite: string;
+  libelle: string;
+  couleur?: string;
+  texteValeur?: (index: number) => string;
+}) {
   const [largeur, setLargeur] = useState(0);
   const [choisi, setChoisi] = useState<number>();
   const degrade = `aire-${useId().replace(/:/g, '')}`;
@@ -31,13 +44,15 @@ export function Courbe({ points, unite, libelle, couleur = couleurs.rouge }: { p
   const y = (v: number) => marge.haut + (1 - (v - bas) / (haut - bas)) * (hauteur - marge.haut - marge.bas);
   const ligne = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.date)},${y(p.valeur)}`).join(' ');
   const aire = `${ligne} L${x(points[points.length - 1].date)},${hauteur - marge.bas} L${x(points[0].date)},${hauteur - marge.bas} Z`;
-  const affiche = points[choisi ?? points.length - 1];
+  const indexAffiche = choisi !== undefined && choisi < points.length ? choisi : points.length - 1;
+  const affiche = points[indexAffiche];
+  const valeurDe = (i: number) => texteValeur?.(i) ?? `${formaterNombre(points[i].valeur)} ${unite}`;
 
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ fontFamily: polices.texte, fontSize: 13, color: couleurs.texteDoux }} aria-live="polite">
         {dateCourte(affiche.date)} :{' '}
-        <Text style={{ fontFamily: polices.texteGras, color: couleurs.texte }}>{`${formaterNombre(affiche.valeur)} ${unite}`}</Text>
+        <Text style={{ fontFamily: polices.texteGras, color: couleurs.texte }}>{valeurDe(indexAffiche)}</Text>
       </Text>
       <View
         accessible
@@ -61,8 +76,8 @@ export function Courbe({ points, unite, libelle, couleur = couleurs.rouge }: { p
                 key={`${p.date}-${i}`}
                 cx={x(p.date)}
                 cy={y(p.valeur)}
-                r={i === (choisi ?? points.length - 1) ? 5 : 3}
-                fill={i === (choisi ?? points.length - 1) ? couleur : couleurs.carte}
+                r={i === indexAffiche ? 5 : 3}
+                fill={i === indexAffiche ? couleur : couleurs.carte}
                 stroke={couleur}
                 strokeWidth={2}
               />
@@ -83,7 +98,7 @@ export function Courbe({ points, unite, libelle, couleur = couleurs.rouge }: { p
             return (
               <Pressable
                 key={`zone-${p.date}-${i}`}
-                accessibilityLabel={`${dateCourte(p.date)} : ${formaterNombre(p.valeur)} ${unite}`}
+                accessibilityLabel={`${dateCourte(p.date)} : ${valeurDe(i)}`}
                 onPress={() => setChoisi(choisi === i ? undefined : i)}
                 style={{ position: 'absolute', top: 0, bottom: marge.bas, left: avant, width: Math.max(1, apres - avant) }}
               />

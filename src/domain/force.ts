@@ -7,6 +7,14 @@ import type { PointDate } from './suivi-periode';
 
 export type MesureForce = 'charge' | 'repetitions' | 'duree';
 
+/** Un jour d'entraînement : la valeur suivie, et pour une charge, les répétitions et le max estimé (1RM). */
+export interface PointForce extends PointDate {
+  /** Répétitions faites à la charge max du jour : « 85 kg × 6 ». */
+  repetitions?: number;
+  /** Max estimé ce jour-là (1RM, formule d'Epley) d'après la meilleure série. */
+  rm?: number;
+}
+
 export interface SerieForce {
   exerciceId: string;
   nom: string;
@@ -15,7 +23,7 @@ export interface SerieForce {
   unite: string;
   /** « charge max » ou « meilleure série ». */
   libelle: string;
-  points: PointDate[];
+  points: PointForce[];
 }
 
 /** Ce que l'on suit pour un exercice, et ses points dans l'ordre des dates. */
@@ -34,31 +42,40 @@ export function serieForce(c: CourbeExercice): SerieForce {
     unite: mesure === 'charge' ? 'kg' : mesure === 'repetitions' ? 'reps' : 's',
     libelle: mesure === 'charge' ? 'charge max' : 'meilleure série',
     points: c.points
-      .map((p) => ({ date: p.date, valeur: valeur(p) }))
-      .filter((p): p is PointDate => p.valeur !== undefined)
+      .map((p) => ({
+        date: p.date,
+        valeur: valeur(p),
+        ...(mesure === 'charge' && p.repsChargeMax !== undefined ? { repetitions: p.repsChargeMax } : {}),
+        ...(mesure === 'charge' && p.rm !== undefined ? { rm: p.rm } : {}),
+      }))
+      .filter((p): p is PointForce => p.valeur !== undefined)
       .sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
 
-export interface ForceSurPeriode {
+export interface ForceSurPeriode<P extends PointDate = PointDate> {
   /** Les points de la période. */
-  dedans: PointDate[];
+  dedans: P[];
   /** La meilleure valeur de la période. */
   meilleur?: number;
+  /** Le jour du meilleur de la période (le plus récent en cas d'égalité). */
+  jourMeilleur?: P;
   /** Le dernier point avant la période : « la fois d'avant ». */
-  avant?: PointDate;
+  avant?: P;
   /** Dernier point de la période moins la fois d'avant (ou moins le premier de la période s'il n'y a rien avant). */
   ecart?: number;
 }
 
-export function forceSurPeriode(points: PointDate[], debut: string, fin: string): ForceSurPeriode {
+export function forceSurPeriode<P extends PointDate>(points: P[], debut: string, fin: string): ForceSurPeriode<P> {
   const dedans = points.filter((p) => p.date >= debut && p.date <= fin);
   const avant = points.filter((p) => p.date < debut).at(-1);
   const dernier = dedans.at(-1);
   const reference = avant ?? (dedans.length >= 2 ? dedans[0] : undefined);
+  const jourMeilleur = dedans.length ? dedans.reduce((m, p) => (p.valeur >= m.valeur ? p : m)) : undefined;
   return {
     dedans,
-    meilleur: dedans.length ? Math.max(...dedans.map((p) => p.valeur)) : undefined,
+    meilleur: jourMeilleur?.valeur,
+    jourMeilleur,
     avant,
     ecart: dernier && reference ? dernier.valeur - reference.valeur : undefined,
   };
@@ -85,9 +102,23 @@ export function signeForce(n: number, unite: string): string {
   return `${n > 0 ? '+' : '−'}${formaterNombre(Math.abs(n))} ${unite}`;
 }
 
+/** « 9 nov. » finit déjà par un point : pas de second point en fin de phrase. */
+const finDePhrase = (t: string) => (t.endsWith('.') ? t : `${t}.`);
+
+/** Max estimé (1RM) le plus haut sur des points, et son jour. */
+export function meilleurRm(points: PointForce[]): PointForce | undefined {
+  const avecRm = points.filter((p) => p.rm !== undefined);
+  return avecRm.length ? avecRm.reduce((m, p) => (p.rm! >= m.rm! ? p : m)) : undefined;
+}
+
+/** « 85 kg × 6 » ; sans répétitions notées : « 85 kg ». */
+export function chargeEtReps(valeur: number, unite: string, repetitions?: number): string {
+  return `${formaterNombre(valeur)} ${unite}${repetitions ? ` × ${repetitions}` : ''}`;
+}
+
 /** La phrase d'encouragement sous la courbe, à la deuxième personne. */
 export function phraseProgres(s: SerieForce, d: DepuisLeDebut, dateCourte: (d: string) => string): string {
-  if (d.seances < 2) return `Première fois notée le ${dateCourte(d.premier.date)}. Refais-le pour voir ta courbe monter.`;
+  if (d.seances < 2) return `Première fois notée le ${finDePhrase(dateCourte(d.premier.date))} Refais-le pour voir ta courbe monter.`;
   if (d.gain > 0)
     return `${signeForce(d.gain, s.unite)} depuis ta première fois, le ${dateCourte(d.premier.date)} : de ${formaterNombre(d.premier.valeur)} à ${formaterNombre(d.meilleur.valeur)} ${s.unite}.`;
   return `Fait ${d.seances} fois depuis le ${dateCourte(d.premier.date)}. Ta meilleure : ${formaterNombre(d.meilleur.valeur)} ${s.unite}, continue comme ça.`;
