@@ -16,7 +16,7 @@ import { titreActivite } from '@/domain/activites';
 import { ajouterJours, aujourdhuiParis, jourParis, titreClient } from '@/domain/entrainement';
 import { indicateursDuClient, type Indicateur } from '@/domain/quotidien';
 import { foodTotal, NOTE_PHOTO } from '@/domain/nutrition/personnel';
-import { formaterNombre, type ChampMensuration } from '@/domain/suivi';
+import { CHAMPS_MENSURATIONS, formaterNombre, type ChampMensuration } from '@/domain/suivi';
 import { compterSeances, courbesExercices, derniereSeanceFaite } from '@/domain/suivi-entrainement';
 import { exercicesDeLaPeriode, forceSurPeriode, serieForce } from '@/domain/force';
 import {
@@ -402,7 +402,12 @@ function BlocCorps({ d, f }: { d: Donnees; f: Fenetre }) {
   const [champ, setChamp] = useState<ChampMensuration>('poidsKg');
   const serie = (c: ChampMensuration) =>
     d.mensurations.flatMap((m) => (m[c] === undefined ? [] : [{ date: m.date, valeur: m[c] as number }]));
-  const choisi = CORPS.find((c) => c.cle === champ)!;
+  // Masse grasse et composition corporelle (balance) : une tuile de plus dès qu'il y a une mesure.
+  const tuiles = [
+    ...CORPS,
+    ...CHAMPS_MENSURATIONS.filter((c) => (c.cle === 'masseGrassePct' || c.composition) && d.mensurations.some((m) => m[c.cle] !== undefined)),
+  ];
+  const choisi = tuiles.find((c) => c.cle === champ) ?? tuiles[0];
   const { points } = surPeriode(serie(champ), f.debut, f.fin);
   const photos = d.photos.filter((p) => p.date >= f.debut && p.date <= f.fin).length;
   const derniere = derniereAvant(
@@ -412,7 +417,7 @@ function BlocCorps({ d, f }: { d: Donnees; f: Fenetre }) {
   return (
     <Bloc domaine="corps" titre="Corps · mesures et photos">
       <View style={styles.tuiles}>
-        {CORPS.map((c) => {
+        {tuiles.map((c) => {
           const s = serie(c.cle);
           const v = derniereAvant(s, f.fin);
           const debut = derniereAvant(s, ajouterJours(f.debut, -1)) ?? surPeriode(s, f.debut, f.fin).points[0];
@@ -424,7 +429,7 @@ function BlocCorps({ d, f }: { d: Donnees; f: Fenetre }) {
               onPress={() => setChamp(c.cle)}
               style={[styles.tuile, c.cle === champ && styles.tuileActive]}
             >
-              <Text style={styles.tuileChiffre}>{v ? `${formaterNombre(v.valeur)} ${c.unite}` : '—'}</Text>
+              <Text style={styles.tuileChiffre}>{v ? `${formaterNombre(v.valeur)} ${c.unite}`.trimEnd() : '—'}</Text>
               <Text style={styles.tuileTexte}>
                 {c.libelle}
                 {v && debut && v.date !== debut.date ? ` · ${signe(v.valeur - debut.valeur, '')}`.trimEnd() : ''}
@@ -689,8 +694,9 @@ const styles = StyleSheet.create({
   choixPuce: { minHeight: 32, maxWidth: 180, paddingHorizontal: 10, borderRadius: 999, backgroundColor: blanc(0.16), justifyContent: 'center' },
   choixActif: { backgroundColor: couleurs.carte },
   choixTexte: { fontFamily: polices.texteGras, fontSize: 12, color: couleurs.carte },
-  tuiles: { flexDirection: 'row', gap: 8 },
-  tuile: { flex: 1, minWidth: 0, borderRadius: 14, padding: 10, backgroundColor: blanc(0.14), gap: 2 },
+  tuiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // Trois par ligne : les mesures de la balance passent à la ligne au lieu de s'écraser.
+  tuile: { flexBasis: '30%', flexGrow: 1, minWidth: 0, borderRadius: 14, padding: 10, backgroundColor: blanc(0.14), gap: 2 },
   tuileActive: { backgroundColor: blanc(0.3) },
   tuileChiffre: { fontFamily: polices.titre, fontSize: 24, color: couleurs.carte, letterSpacing: 0.5 },
   tuileTexte: { fontFamily: polices.texte, fontSize: 12, color: blanc(0.9) },
