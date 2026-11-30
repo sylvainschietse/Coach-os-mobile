@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { lireElastique } from '@/domain/elastiques';
+import { lireGroupe } from '@/domain/groupes';
 import { lireMinuteur } from '@/domain/minuteur';
 import type {
   Exercice,
@@ -39,6 +40,7 @@ type LigneBase = {
   minuteur: unknown;
   /** Absent tant que la base n'a pas la colonne. */
   elastique?: unknown;
+  groupe?: unknown;
   retiree: boolean;
   exercices: { id: string; nom: string; mesures: Mesure[]; video_url: string | null };
 };
@@ -279,6 +281,7 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
                 tempo: sansNull(l.tempo),
                 minuteur: lireMinuteur(l.minuteur) ?? undefined,
                 elastique: lireElastique(l.elastique),
+                groupe: lireGroupe(l.groupe),
                 consignes: sansNull(l.consignes),
               })),
           })),

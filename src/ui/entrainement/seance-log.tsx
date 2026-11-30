@@ -5,16 +5,17 @@
 // watts au lieu de « charge × répétitions ».
 import { router } from 'expo-router';
 import { AlertCircle, CheckCircle2, ChevronDown, PlayCircle, Timer } from '@/ui/icones';
-import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { ecouterVideos, videos } from '@/data/videos-mouvement';
+import { deplierGroupes } from '@/domain/groupes';
 import { heureParis } from '@/domain/activites';
 import { aujourdhuiParis, dureeCourte, formatDeLigne, lireObjectif, prescriptionClient, suggestionPourcentage, titreClient, typeDeLigne, type Reference } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { circuitAlterne, resumeAlternance, resumeMinuteur } from '@/domain/minuteur';
-import type { Remplacement } from '@/domain/seance-blocs';
+import { consigneBloc, enchaine, enTeteBloc, type Remplacement } from '@/domain/seance-blocs';
 import type { Adaptation } from '@/domain/seance-adaptee';
 import type { LignePrescription, Mesure, Seance, SerieRealisee, Valeurs } from '@/domain/types';
 import { videosDeLExercice, type ContexteVideo, type VideoMouvement } from '@/domain/videos-mouvement';
@@ -139,7 +140,7 @@ export type Enregistrement = { resultat: 'enregistree' | 'doublon' };
 export function SeanceLog({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   references,
   planificationId,
@@ -170,6 +171,8 @@ export function SeanceLog({
   onRepos: (secondes: number, libelle: string) => void;
   onEnregistre: (r: Enregistrement) => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const [d, setD] = useState<Brouillon>(vide);
   const [pret, setPret] = useState(false);
@@ -318,6 +321,27 @@ export function SeanceLog({
             const alterne = circuitAlterne(b);
             return (
               <Fragment key={b.id}>
+                {!alterne && (enchaine(b) || b.minuteur) && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={ts.doux}>
+                      <Text style={{ fontFamily: polices.texteGras, color: couleurs.texte }}>{b.titre}</Text> · {enTeteBloc(b)}
+                      {consigneBloc(b) ? ` : ${consigneBloc(b)}` : ''}
+                    </Text>
+                    {b.minuteur && (
+                      <Ligne>
+                        <Action
+                          petit
+                          variante="contour"
+                          icone={Timer}
+                          libelle={`Chrono · ${resumeMinuteur(b.minuteur)}`}
+                          onPress={() =>
+                            router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(b.minuteur), titre: b.titre, noms: JSON.stringify(b.lignes.map((l) => l.exercice.nom)) } })
+                          }
+                        />
+                      </Ligne>
+                    )}
+                  </View>
+                )}
                 {alterne && (
                   <View style={{ gap: 6 }}>
                     <Text style={ts.doux}>

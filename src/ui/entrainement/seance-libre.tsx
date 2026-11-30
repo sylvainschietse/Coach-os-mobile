@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { entrainement } from '@/data/entrainement';
 import { lireSeanceDictee } from '@/data/saisie-apres';
+import { deplierGroupes } from '@/domain/groupes';
 import { prescriptionClient, titreClient } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { MENTIONS, remplirDepuisDictee, type LigneADicter } from '@/domain/saisie-apres';
@@ -70,7 +71,7 @@ const STATUTS: Record<Statut, { libelle: string; fond: string; texte: string; bo
 export function SeanceSansTelephone({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   planificationId,
   onQuitter,
@@ -82,6 +83,8 @@ export function SeanceSansTelephone({
   planificationId?: string;
   onQuitter: () => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const blocs = useMemo(() => seance.blocs.filter((b) => b.lignes.length), [seance]);
   const lignes = useMemo(() => blocs.flatMap((b) => b.lignes), [blocs]);

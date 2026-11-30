@@ -16,3 +16,12 @@ export function miniatureYoutube(url: string | undefined | null): string | undef
   const id = idYoutube(url);
   return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : undefined;
 }
+
+/**
+ * Image prise au milieu de la vidéo (320 × 180), générée par YouTube : elle montre l'exercice en cours, la machine
+ * ou le matériel, là où la miniature choisie par l'auteur n'est souvent qu'un titre.
+ */
+export function imageMilieuYoutube(url: string | undefined | null): string | undefined {
+  const id = idYoutube(url);
+  return id ? `https://i.ytimg.com/vi/${id}/mq2.jpg` : undefined;
+}

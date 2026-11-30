@@ -56,6 +56,14 @@ export interface LignePrescription {
   minuteur?: ConfigMinuteur;
   /** Élastique choisi par le coach : couleur, force et sens (aide ou résistance). */
   elastique?: ElastiqueLigne;
+  /** Exercices associés dans un bloc (biset, superset…) : même identifiant, lignes qui se suivent. */
+  groupe?: GroupeLigne;
+}
+
+/** Quelques exercices d'un bloc enchaînés sans pause, les autres du bloc restant à part. */
+export interface GroupeLigne {
+  id: string;
+  format: Exclude<FormatBloc, 'Classique'>;
 }
 
 /** Façon d'enchaîner les exercices d'un bloc. */
