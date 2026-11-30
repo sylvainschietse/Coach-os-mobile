@@ -1,22 +1,88 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { depot } from '@/data';
 import { alimentation } from '@/data/alimentation';
+import { lireCaptureBalance } from '@/data/capture-balance';
 import { jourLocal } from '@/domain/crm';
 import { formaterDate, lireDate } from '@/domain/programmes';
 import { estDeLaBalance } from '@/domain/balance';
+import { saisieDepuisCapture } from '@/domain/capture-balance';
 import { CHAMPS_MENSURATIONS, erreursMensuration, erreursTaille, evolution, formaterNombre, imc, lireNombre } from '@/domain/suivi';
 import type { Mensuration } from '@/domain/types';
 import { nouvelId } from '@/lib/identifiant';
 import { useCharger } from '@/lib/useCharger';
 
 import { Bouton, Carte, Chargement, ChampTexte, Erreur, Puce, Puces, SousTitre, Texte } from '../composants';
+import { useAccordIa } from '../alimentation/photo';
 import { couleurs, espace, polices } from '../theme';
 import { BalanceConnectee } from './balance';
 import { Courbe } from './courbe';
 
 const signe = (n: number) => (n > 0 ? `+${formaterNombre(n)}` : formaterNombre(n));
+
+/**
+ * Capture d'écran de l'appli de la balance (Renpho…) : Claude lit les valeurs affichées et remplit le formulaire.
+ * Rien n'est enregistré avant que le client (ou le coach) relise et appuie sur « Enregistrer ».
+ */
+function CaptureBalance({ onLue, parCoach }: { parCoach?: boolean; onLue: (valeurs: Record<string, string>, date: string | undefined, message: string) => void }) {
+  const accordIa = useAccordIa();
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+
+  async function choisir() {
+    setErreur('');
+    try {
+      const choix = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (choix.canceled || !choix.assets[0]) return;
+      setEnCours(true);
+      // Une capture est haute et pleine de petits chiffres : 1100 px de large les gardent lisibles.
+      const largeur = Math.min(1100, choix.assets[0].width || 1100);
+      const image = await ImageManipulator.manipulate(choix.assets[0].uri).resize({ width: largeur }).renderAsync();
+      const reduite = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+      const lecture = await lireCaptureBalance(reduite.base64!, 'image/jpeg');
+      const { valeurs, date, lues } = saisieDepuisCapture(lecture, jourLocal(new Date()));
+      if (!lues) {
+        setErreur(lecture.remarque || 'Aucune mesure lue sur cette capture. Essaie avec l’écran de détail de ta pesée.');
+        return;
+      }
+      onLue(
+        valeurs,
+        date,
+        `${lues} mesure${lues > 1 ? 's' : ''} lue${lues > 1 ? 's' : ''} sur la capture. Vérifie-les, corrige si besoin, puis enregistre.`,
+      );
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'Lecture impossible');
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  if (accordIa.refuse)
+    return (
+      <View style={{ gap: espace(2) }}>
+        <Texte doux style={{ fontSize: 13 }}>
+          Pour lire une capture de ta balance, elle sera envoyée à Claude (Anthropic, États-Unis) puis oubliée. Tu peux couper cet accord dans « Mes
+          données ».
+        </Texte>
+        <Bouton variante="discret" libelle="J’accepte l’analyse de mes photos par l’IA" onPress={accordIa.accepter} chargement={accordIa.envoi} />
+        {accordIa.erreur && <Erreur message={accordIa.erreur} />}
+      </View>
+    );
+  return (
+    <View style={{ gap: espace(2) }}>
+      <Bouton variante="secondaire" libelle={parCoach ? 'Remplir avec une capture de la balance' : 'Remplir avec une capture de ma balance'} onPress={choisir} chargement={enCours} />
+      <Texte doux style={{ fontSize: 13 }}>
+        {parCoach
+          ? 'Une capture du détail de la pesée (Renpho Health ou autre) : graisse viscérale, muscle, protéines, âge métabolique… sont remplis pour toi.'
+          : 'Dans Renpho Health (ou l’appli de ta balance), ouvre le détail de ta pesée et fais une capture d’écran : graisse viscérale, muscle, protéines, âge métabolique… seront remplis pour toi.'}
+      </Texte>
+      {!!erreur && <Erreur message={erreur} />}
+    </View>
+  );
+}
 
 function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: () => void; parCoach?: boolean }) {
   const [date, setDate] = useState(formaterDate(jourLocal(new Date())));
@@ -25,6 +91,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
   const [erreurs, setErreurs] = useState<string[]>([]);
   const [enCours, setEnCours] = useState(false);
   const [composition, setComposition] = useState(false);
+  const [lue, setLue] = useState('');
 
   async function enregistrer() {
     const jour = lireDate(date);
@@ -39,6 +106,7 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
       await depot.ajouterMensuration(m);
       setValeurs({});
       setNote('');
+      setLue('');
       onAjoute();
     } catch (e) {
       setErreurs([e instanceof Error ? e.message : 'Enregistrement impossible']);
@@ -55,6 +123,17 @@ function Saisie({ clientId, onAjoute, parCoach }: { clientId: string; onAjoute: 
           ? 'Les mesures prises en séance. Ton client les voit dans son suivi, avec ses courbes.'
           : 'Remplis seulement ce que tu as mesuré. Idéalement le matin, à jeun, toujours dans les mêmes conditions.'}
       </Texte>
+      <CaptureBalance
+        parCoach={parCoach}
+        onLue={(lues, jour, message) => {
+          setValeurs({ ...valeurs, ...lues });
+          if (jour) setDate(formaterDate(jour));
+          setComposition(true);
+          setLue(message);
+          setErreurs([]);
+        }}
+      />
+      {!!lue && <Texte style={{ fontSize: 14, color: couleurs.vert }}>{lue}</Texte>}
       <ChampTexte libelle="Date" valeur={date} onChange={setDate} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace(3) }}>
         {CHAMPS_MENSURATIONS.filter((c) => !c.composition || composition).map((c) => (
