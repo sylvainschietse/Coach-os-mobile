@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { CARNET_VIDE, relancesDuJour, type Carnet } from '../src/domain/crm';
 import {
+  seancesDeLaLigne,
+  resumeGroupe,
   coachingDepuisBooster,
   creerBilan,
   creerPaiement,
@@ -204,5 +206,20 @@ describe('plusieurs séances réglées d’un coup', () => {
     expect(() => reglerPaiements(carnet, [], 'Espèces')).toThrow(/au moins une/);
     expect(() => reglerPaiements(carnet, ['p1', 'p4'], 'Virement')).toThrow(/même client/);
     expect(() => reglerPaiements(carnet, ['p1', 'inconnu'], 'Virement')).toThrow(/introuvable/);
+  });
+});
+
+describe('À encaisser regroupé par client', () => {
+  it('compte une séance seule, le détail d’une ligne du mois, et rien pour un pack', () => {
+    expect(seancesDeLaLigne({ titre: 'Séance du 10/11' })).toBe(1);
+    expect(seancesDeLaLigne({ titre: 'Novembre', notes: '03/11, 10/11, 17/11 · 40 € la séance' })).toBe(3);
+    expect(seancesDeLaLigne({ titre: 'Pack 10 séances' })).toBe(0);
+  });
+
+  it('résume un groupe en séances, ou en paiements quand il y a autre chose', () => {
+    expect(resumeGroupe([{ titre: 'Séance du 10/11' }, { titre: 'Séance du 12/11' }])).toBe('2 séances');
+    expect(resumeGroupe([{ titre: 'Séance du 10/11' }])).toBe('1 séance');
+    expect(resumeGroupe([{ titre: 'Séance du 10/11' }, { titre: 'Abonnement novembre' }])).toBe('2 paiements · 1 séance');
+    expect(resumeGroupe([{ titre: 'Abonnement novembre' }])).toBe('1 paiement');
   });
 });

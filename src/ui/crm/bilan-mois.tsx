@@ -1,6 +1,6 @@
 // Bilan du mois du coach : où il en est (encaissé, à encaisser, abonnements, packs, séances, clients) et l'évolution
 // mois par mois et année par année. Paiements du carnet, rendez-vous de l'agenda.
-import { ChevronLeft, ChevronRight } from '@/ui/icones';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@/ui/icones';
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -26,7 +26,7 @@ import {
   type Point,
   type Tuile,
 } from '@/domain/bilan-mois';
-import { montantLisible, type Paiement } from '@/domain/gestion';
+import { montantLisible, parClient as regrouperParClient, resumeGroupe, type Paiement } from '@/domain/gestion';
 import { useCharger, useRechargerSur } from '@/lib/useCharger';
 
 import { Stat } from '../coque';
@@ -284,6 +284,9 @@ const VIDES: Record<Tuile, string> = {
 
 const jourHeure = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Total d'un client : « Offert » quand toutes ses lignes le sont. */
+const montantDuGroupe = (total: number, lignes: Paiement[]) =>
+  lignes.every((p) => p.montant === 0) ? 'Offert' : montantLisible(Math.round(total * 100) / 100);
 const jour = (date?: string) => (date ? new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Sans date');
 
 /** Ce qu'il y a derrière une tuile : les paiements, les séances ou les clients du mois. Un paiement ouvre sa fiche, un client la sienne. */
@@ -314,29 +317,65 @@ function DetailTuile({
   const seances = tuile === 'seances' ? detail.seances : tuile === 'manquees' ? detail.manquees : undefined;
   const personnes = tuile === 'clients' ? detail.clients : tuile === 'nouveaux' ? detail.nouveaux : undefined;
   const nombreLignes = (paiements ?? seances ?? personnes ?? []).length;
+  const groupes = paiements && regrouperParClient(paiements, (id) => (id && contacts.get(id)) || 'Sans client');
+  const [ouverts, setOuverts] = useState<Set<string>>(() => new Set());
 
   return (
     <Modale titre={titre} onFermer={onFermer}>
       {nombreLignes === 0 && <Text style={doux}>{VIDES[tuile]}</Text>}
 
-      {paiements?.map((p, i, l) => (
-        <Ligne key={p.id} dernier={i === l.length - 1} onPress={() => onOuvrirPaiement(p.id)} libelle={`Ouvrir le paiement ${p.titre}`}>
-          <View style={{ flexShrink: 1 }}>
-            <Text style={texte} numberOfLines={2}>
-              {(p.contactId && contacts.get(p.contactId)) || p.titre}
-            </Text>
-            <Text style={doux} numberOfLines={2}>
-              {jour(p.date)}
-              {p.contactId && contacts.get(p.contactId) ? ` · ${p.titre}` : ''}
-              {p.moyen ? ` · ${p.moyen}` : ''}
-            </Text>
+      {/* Un client par ligne, avec son total : on le déplie pour voir ses séances une à une. */}
+      {groupes?.map((g, i, l) => {
+        const ouvert = groupes.length === 1 || ouverts.has(g.cle);
+        return (
+          <View key={g.cle || 'sans-client'} style={!(i === l.length - 1) && bordure}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${g.nom}, ${resumeGroupe(g.lignes)}, ${montantDuGroupe(g.total, g.lignes)}`}
+              {...etatA11y({ expanded: ouvert })}
+              onPress={() =>
+                setOuverts((o) => {
+                  const n = new Set(o);
+                  if (n.has(g.cle)) n.delete(g.cle);
+                  else n.add(g.cle);
+                  return n;
+                })
+              }
+              style={({ pressed }) => [ligne, { paddingVertical: 12, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <View style={{ flexShrink: 1 }}>
+                <Text style={[texte, { fontFamily: polices.texteGras }]} numberOfLines={2}>
+                  {g.nom}
+                </Text>
+                <Text style={doux}>{resumeGroupe(g.lignes)}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={[texte, { fontFamily: polices.texteGras }]}>{montantDuGroupe(g.total, g.lignes)}</Text>
+                {ouvert ? <ChevronUp size={16} color={couleurs.texteDoux} /> : <ChevronDown size={16} color={couleurs.texteDoux} />}
+              </View>
+            </Pressable>
+            {ouvert && (
+              <View style={{ marginLeft: 12, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: couleurs.bordure, marginBottom: 10 }}>
+                {g.lignes.map((p, k, m) => (
+                  <Ligne key={p.id} dernier={k === m.length - 1} onPress={() => onOuvrirPaiement(p.id)} libelle={`Ouvrir le paiement ${p.titre}`}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={texte} numberOfLines={2}>
+                        {/^s[ée]ance du \d/i.test(p.titre) ? p.titre : `${jour(p.date)} · ${p.titre}`}
+                      </Text>
+                      {p.moyen && <Text style={doux}>{p.moyen}</Text>}
+                    </View>
+                    <Text style={texte}>{p.montant === 0 ? 'Offert' : montantLisible(p.montant)}</Text>
+                  </Ligne>
+                ))}
+              </View>
+            )}
           </View>
-          <Text style={[texte, { fontFamily: polices.texteGras }]}>{p.montant === 0 ? 'Offert' : montantLisible(p.montant)}</Text>
-        </Ligne>
-      ))}
+        );
+      })}
       {paiements && paiements.length > 0 && (
         <Text style={[doux, { marginTop: 4 }]}>
-          Total : {montantLisible(Math.round(paiements.reduce((s, p) => s + (p.montant ?? 0), 0) * 100) / 100)}. Touche un paiement pour l’ouvrir.
+          Total : {montantLisible(Math.round(paiements.reduce((s, p) => s + (p.montant ?? 0), 0) * 100) / 100)} pour {groupes!.length} client
+          {groupes!.length > 1 ? 's' : ''}. Touche un client pour voir ses séances, puis une séance pour l’ouvrir.
         </Text>
       )}
 

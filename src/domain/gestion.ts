@@ -556,6 +556,25 @@ export const totalSeances = (groupes: GroupeSeances[]) =>
   Math.round(groupes.reduce((t, g) => t + g.prix * new Set(g.dates).size, 0) * 100) / 100;
 export const nombreSeances = (groupes: GroupeSeances[]) => groupes.reduce((t, g) => t + new Set(g.dates).size, 0);
 
+/**
+ * Séances que compte une ligne de paiement : le détail des notes pour une ligne du mois,
+ * 1 pour une séance seule (« Séance du 10/11 »), 0 pour le reste (pack, abonnement…).
+ */
+export function seancesDeLaLigne(l: { titre?: string; notes?: string }): number {
+  const g = lireSeances(l.notes);
+  if (g) return nombreSeances(g);
+  return /^s[ée]ance\b/i.test((l.titre ?? '').trim()) ? 1 : 0;
+}
+
+/** « 3 séances » quand le groupe n'a que des séances, sinon « 2 paiements » (avec les séances qu'il contient). */
+export function resumeGroupe(lignes: { titre?: string; notes?: string }[]): string {
+  const seances = lignes.map(seancesDeLaLigne);
+  const total = seances.reduce((a, b) => a + b, 0);
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  if (seances.every((n) => n > 0)) return pluriel(total, 'séance');
+  return total ? `${pluriel(lignes.length, 'paiement')} · ${pluriel(total, 'séance')}` : pluriel(lignes.length, 'paiement');
+}
+
 /** « JJ/MM » valide. */
 export const estJourMois = (t: string) => {
   const m = t.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
