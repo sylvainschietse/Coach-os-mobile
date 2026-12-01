@@ -17,7 +17,7 @@ export const ALERTES: Record<Role, Alerte[]> = {
     { cle: 'rdv_refuse', titre: 'Séance refusée ou annulée', detail: 'Quand un client refuse ou annule une séance.' },
     { cle: 'rdv_rappel', titre: 'Rappel de séance', detail: 'Une heure avant chaque séance de ton agenda.' },
     { cle: 'seance_faite', titre: 'Entraînement fait', detail: 'Quand un client termine une séance de son programme.' },
-    { cle: 'paiement', titre: 'Paiement reçu', detail: 'Paiement en ligne ou changement d’offre.' },
+    { cle: 'paiement', titre: 'Paiement reçu', detail: 'Paiement en ligne, changement d’offre, ou client qui indique avoir payé une facture.' },
     { cle: 'questionnaire', titre: 'Nouveau prospect', detail: 'Quand quelqu’un remplit ton questionnaire.' },
     { cle: 'bilan_semaine', titre: 'Bilan de la semaine', detail: 'Quand un client remplit son bilan.' },
     { cle: 'video', titre: 'Vidéo à corriger', detail: 'Quand un client t’envoie un mouvement filmé.' },
