@@ -4257,7 +4257,7 @@ begin
   end if;
 
   create temp table if not exists _seances_a_facturer (id uuid, date date, titre text, montant numeric, statut text, moyen text) on commit drop;
-  delete from _seances_a_facturer;
+  delete from _seances_a_facturer where true;
   insert into _seances_a_facturer
     select p.id, p.date, p.titre, p.montant, p.statut, p.moyen from public.paiements p
     where p.coach_id = c.coach_id and p.reference like 'seance:%:' || c.id
@@ -5066,7 +5066,7 @@ begin
   end if;
 
   create temp table if not exists _seances_a_facturer (id uuid, date date, titre text, montant numeric, statut text, moyen text) on commit drop;
-  delete from _seances_a_facturer;
+  delete from _seances_a_facturer where true;
   insert into _seances_a_facturer
     select p.id, p.date, p.titre, p.montant, p.statut, p.moyen from public.paiements p
     where p.coach_id = c.coach_id and p.reference like 'seance:%:' || c.id
