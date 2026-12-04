@@ -40,4 +40,7 @@ jobs:
           PY
           echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
       - name: Envoi de la fiche
-        run: eas metadata:push --profile production --non-interactive
+        run: |
+          cp "$EXPO_ASC_API_KEY_PATH" ./asc-api-key.p8
+          eas metadata:push --profile production --non-interactive || { rm -f ./asc-api-key.p8; exit 1; }
+          rm -f ./asc-api-key.p8
