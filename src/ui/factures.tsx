@@ -22,17 +22,19 @@ import {
   facturesHtml,
   facturesParClient,
   recapAnnuelHtml,
+  MOYENS_DECLARES,
   nettoyerPrefixe,
   prochainNumero,
   type EnteteFacture,
   type Facture,
+  type MoyenDeclare,
 } from '@/domain/factures';
 import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { policeTitrePdf } from '@/lib/police-pdf';
 import { enregistrerDansTelechargements, ouvrirFichierEnregistre, telechargementsDisponible } from '@/lib/telechargements';
 import { useCharger } from '@/lib/useCharger';
 
-import { Bouton, Carte, Chargement, ChampTexte, Erreur, SousTitre, Texte } from './composants';
+import { Bouton, Carte, Chargement, ChampTexte, Erreur, Puce, Puces, SousTitre, Texte } from './composants';
 import { couleurs, espace, polices } from './theme';
 
 const euros = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`;
@@ -259,14 +261,23 @@ export interface DestinataireFacture {
 }
 
 /** sansEntete : sous le bouton « Facture … » de Paiements, qui dit déjà le numéro. */
-function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style: StyleFacture; envoi?: DestinataireFacture; sansEntete?: boolean }) {
+function LigneFactureListe({ f: initiale, style, envoi, sansEntete }: { f: Facture; style: StyleFacture; envoi?: DestinataireFacture; sansEntete?: boolean }) {
   const { email } = useSession();
+  // « J'ai payé » et sa confirmation changent la facture sur place, sans recharger la liste.
+  const [f, setF] = useState(initiale);
+  const [recue, setRecue] = useState(initiale);
+  if (initiale !== recue) {
+    // Liste rechargée : on repart de la facture à jour.
+    setRecue(initiale);
+    setF(initiale);
+  }
+  const [moyens, setMoyens] = useState(false);
   const [erreur, setErreur] = useState<string>();
   const [retour, setRetour] = useState<string>();
   const [choix, setChoix] = useState(false);
   /** Adresse du PDF qui vient d'être enregistré dans Téléchargements : le bouton « Ouvrir » s'affiche. */
   const [enregistre, setEnregistre] = useState<string>();
-  const [occupe, setOccupe] = useState<'documents' | 'appareil' | 'email' | 'whatsapp' | 'pdf' | 'ouvrir'>();
+  const [occupe, setOccupe] = useState<'documents' | 'appareil' | 'email' | 'whatsapp' | 'pdf' | 'ouvrir' | 'paye'>();
   const agir = async (quoi: NonNullable<typeof occupe>, fn: () => Promise<string | undefined | void>) => {
     setErreur(undefined);
     setRetour(undefined);
@@ -323,6 +334,21 @@ function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style:
     }
     await ouvrirLien(lienEnvoi('email', { email: adresse }, mail.corps, mail.sujet)!);
     return Platform.OS === 'web' ? 'Joins le PDF au message : « Sur cet appareil » l’enregistre d’abord.' : undefined;
+  };
+
+  const aRegler = f.total > 0 && !f.payeLe;
+  /** Client : indique son règlement (ou l'annule avec null). */
+  const declarer = async (moyen: MoyenDeclare | null) => {
+    await factures.declarerPayee(f.id, moyen);
+    setMoyens(false);
+    setF((x) => ({ ...x, declareeMoyen: moyen ?? undefined, declareePayeeLe: moyen ? new Date().toISOString() : undefined }));
+    return moyen ? 'C’est noté : ton coach est prévenu.' : undefined;
+  };
+  /** Coach : confirme le règlement indiqué par le client. */
+  const confirmer = async () => {
+    await factures.confirmerPayee(f.id);
+    setF((x) => ({ ...x, payeLe: new Date().toISOString().slice(0, 10), moyen: x.declareeMoyen ?? x.moyen }));
+    return 'Paiement confirmé : la facture est notée payée.';
   };
 
   const versDocuments = async () => {
@@ -412,6 +438,43 @@ function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style:
             chargement={occupe === 'appareil'}
             onPress={() => agir('appareil', () => telechargerSurAppareil(f, style, setEnregistre))}
           />
+        </View>
+      )}
+      {/* Client : « J'ai payé » sur une facture à régler ; le coach confirme ensuite. */}
+      {!envoi && aRegler && !f.declareeMoyen && !moyens && (
+        <View style={{ flexDirection: 'row' }}>
+          <Bouton variante="secondaire" libelle="J’ai payé" onPress={() => setMoyens(true)} />
+        </View>
+      )}
+      {!envoi && aRegler && !f.declareeMoyen && moyens && (
+        <View style={{ gap: espace(1) }}>
+          <Texte doux style={{ fontSize: 13 }}>
+            Comment as-tu payé ?
+          </Texte>
+          <Puces>
+            {MOYENS_DECLARES.map((m) => (
+              <Puce key={m} libelle={m} onPress={() => !occupe && agir('paye', () => declarer(m))} />
+            ))}
+            <Puce libelle="Annuler" onPress={() => setMoyens(false)} />
+          </Puces>
+        </View>
+      )}
+      {!envoi && aRegler && f.declareeMoyen && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(2), flexWrap: 'wrap' }}>
+          <Texte doux style={{ fontSize: 13, flexShrink: 1 }}>
+            Payé par {f.declareeMoyen.toLowerCase()} · en attente de la confirmation de ton coach
+          </Texte>
+          <Bouton variante="discret" libelle="Annuler" chargement={occupe === 'paye'} onPress={() => agir('paye', () => declarer(null))} />
+        </View>
+      )}
+      {/* Coach : le client a indiqué son règlement. */}
+      {envoi && aRegler && f.declareeMoyen && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(2), flexWrap: 'wrap' }}>
+          <Texte style={{ fontSize: 13, flexShrink: 1 }}>
+            {envoi.prenom || 'Le client'} dit avoir payé par {f.declareeMoyen.toLowerCase()}
+            {f.declareePayeeLe ? ` le ${dateFr(f.declareePayeeLe.slice(0, 10))}` : ''}.
+          </Texte>
+          <Bouton variante="secondaire" libelle="Confirmer le paiement" chargement={occupe === 'paye'} onPress={() => agir('paye', confirmer)} />
         </View>
       )}
       {retour && <Texte style={{ fontSize: 13, color: couleurs.vert }}>{retour}</Texte>}
