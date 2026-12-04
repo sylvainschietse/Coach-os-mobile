@@ -1,5 +1,5 @@
 # Diagnostic Android (version démo, données fictives) : ouvre la fenêtre de création de programme.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 ---
 - launchApp
 - extendedWaitUntil:

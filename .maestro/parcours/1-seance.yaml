@@ -1,5 +1,5 @@
 # Parcours client : démarrer la séance du jour, valider chaque bloc, terminer et enregistrer.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 name: Séance
 ---
 - runFlow: _lea.yaml
