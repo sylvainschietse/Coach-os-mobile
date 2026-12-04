@@ -1,0 +1,42 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.2.0",
+    "copyright": "2026 Sylvain Schietse",
+    "categories": [
+      "HEALTH_AND_FITNESS"
+    ],
+    "info": {
+      "fr-FR": {
+        "title": "CoachGo",
+        "subtitle": "Ton coach sportif au quotidien",
+        "description": "CoachGo, c'est l'application de ton coach sportif. Ton programme, tes séances, ton alimentation et tes progrès sont au même endroit, et ton coach suit tout en temps réel pour adapter ton accompagnement.\n\nTA SÉANCE DU JOUR\n• Ta séance s'ouvre en un appui, bloc par bloc, avec la vidéo de chaque mouvement.\n• Les charges de la dernière fois sont proposées : tu valides ou tu corriges.\n• Le minuteur de récupération sonne même téléphone verrouillé, et le minuteur d'intervalles est déjà réglé par ton coach.\n• Un commentaire en fin de séance, et ton coach sait comment ça s'est passé.\n\nTA NUTRITION\n• Ton plan alimentaire et tes besoins, calculés avec ton coach.\n• Ton journal des repas : scan du code-barres, recherche dans plus de 3 000 aliments, ou photo de ton assiette.\n• Des recettes adaptées à ton objectif.\n\nTES PROGRÈS\n• Poids, mesures, photos de progression, records et bilan du mois.\n• Tes entraînements enregistrés ailleurs (montre, appli de sport, machines) remontent depuis l'app Santé, si tu l'autorises.\n\nTON COACH À PORTÉE DE MAIN\n• Messagerie avec ton coach : texte, vocal ou vidéo de ton mouvement pour qu'il corrige ta technique.\n• Tes rendez-vous et tes comptes rendus de bilan.\n• Ton abonnement et tes factures dans « Moi ».\n\nPOUR LE COACH\nL'espace coach regroupe les fiches clients, les programmes, l'agenda, les relances, les paiements et les factures.\n\nCoachGo est réservé aux clients d'un coach qui l'utilise : ton coach te crée ton accès. Tes données ne sont ni vendues ni utilisées pour de la publicité, et tu peux supprimer ton compte à tout moment depuis l'application.\n\nCoachGo ne remplace pas un avis médical.",
+        "keywords": [
+          "musculation",
+          "séance",
+          "programme",
+          "nutrition",
+          "suivi",
+          "entraînement",
+          "fitness",
+          "perso",
+          "sport",
+          "minuteur"
+        ],
+        "releaseNotes": "Première version de CoachGo sur iPhone.",
+        "marketingUrl": "https://sylvainschietse.github.io/Coach-os-mobile",
+        "supportUrl": "https://sylvainschietse.github.io/Coach-os-mobile",
+        "privacyPolicyUrl": "https://sylvainschietse.github.io/Coach-os-mobile/confidentialite.html",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "./store/apple/captures/1-programme.png",
+            "./store/apple/captures/2-seance.png",
+            "./store/apple/captures/3-suivi.png",
+            "./store/apple/captures/4-nutrition.png",
+            "./store/apple/captures/5-coach.png"
+          ]
+        }
+      }
+    }
+  }
+}
