@@ -53,6 +53,8 @@ import { DefilementClavier } from '../clavier';
 import { couleurs, nuit, polices } from '../theme';
 import { champsSaisie, DIFFICULTES, invalide, proposition, sale, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Enregistrement } from './seance-log';
 import { AllureVma } from './allure-vma';
+import { CetteSemaine, semaineDe } from './cette-semaine';
+import { chronoDeLigne } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideoIntegree } from './video-integree';
@@ -547,6 +549,7 @@ function CarteExercice({
   onRemplacer: () => void;
 }) {
   const champs = champsSaisie(l);
+  const chrono = chronoDeLigne(l);
   const numeros = Array.from({ length: Math.max(1, l.series) }, (_, i) => i + 1);
   const suggestion = champs[0].m === 'charge' && !prevu ? suggestionPourcentage(l.exercice.id, l.chargeIntensite ?? '', l.consignes ?? '', references) : null;
   const notes = prescriptionClient(l).split(' · ');
@@ -587,14 +590,15 @@ function CarteExercice({
         <SurTaMachine exercice={l.exercice} marques={marques} sombre />
         {l.elastique && <PastilleElastique e={l.elastique} sombre />}
         {!!l.consignes?.trim() && <Text style={[styles.doux, { color: nuit.texteTertiaire }]}>{l.consignes.trim()}</Text>}
-        <AllureVma sombre texte={`${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
-        {l.minuteur && (
+        <CetteSemaine ligne={l} sombre />
+        <AllureVma sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
+        {chrono && (
           <View style={{ alignSelf: 'flex-start' }}>
             <Bouton
               contour
               icone={Timer}
-              libelle={`Chrono · ${resumeMinuteur(l.minuteur)}`}
-              onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(l.minuteur), titre: l.exercice.nom } })}
+              libelle={`Chrono · ${resumeMinuteur(chrono)}`}
+              onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(chrono), titre: l.exercice.nom } })}
             />
           </View>
         )}

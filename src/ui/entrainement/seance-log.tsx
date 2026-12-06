@@ -26,6 +26,8 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 import { couleurs, polices } from '../theme';
 import { Action, Ligne, TexteLong, ts } from './commun';
 import { AllureVma } from './allure-vma';
+import { CetteSemaine, semaineDe } from './cette-semaine';
+import { chronoDeLigne } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideosExercice } from './videos-mouvement';
@@ -537,6 +539,7 @@ function LigneSaisie({
   onRepos: (secondes: number, libelle: string) => void;
 }) {
   const champs = champsSaisie(l);
+  const chrono = chronoDeLigne(l);
   const premier = champs[0];
   const suggestion = premier === CHARGE ? suggestionPourcentage(l.exercice.id, l.chargeIntensite ?? '', l.consignes ?? '', references) : null;
   const repos = l.recuperationS && l.recuperationS > 0 ? Math.min(3600, Math.round(l.recuperationS)) : 60;
@@ -560,7 +563,8 @@ function LigneSaisie({
         {l.exercice.videoUrl && <VignetteVideo url={l.exercice.videoUrl} nom={l.exercice.nom} largeur={96} />}
       </View>
       <TexteLong texte={l.consignes} style={{ fontSize: 13, color: couleurs.texteDoux }} />
-      <AllureVma texte={`${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
+      <CetteSemaine ligne={l} />
+      <AllureVma texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
       <View style={{ marginTop: 6 }}>
         <SurTaMachine exercice={l.exercice} marques={marques} />
       </View>
@@ -572,13 +576,13 @@ function LigneSaisie({
           libelle={`Repos ${dureeCourte(repos)}${l.recuperationS ? '' : ' · ajustable'}`}
           onPress={() => onRepos(repos, l.exercice.nom)}
         />
-        {l.minuteur && (
+        {chrono && (
           <Action
             petit
             variante="contour"
             icone={Timer}
-            libelle={`Chrono · ${resumeMinuteur(l.minuteur)}`}
-            onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(l.minuteur), titre: l.exercice.nom } })}
+            libelle={`Chrono · ${resumeMinuteur(chrono)}`}
+            onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(chrono), titre: l.exercice.nom } })}
           />
         )}
         {aProposition && (
