@@ -15,6 +15,7 @@ import { TitreDisplay } from '../coque';
 import { ActivitesHorsProgramme, useActivitesClient } from '../suivi/activites-hors-programme';
 import { Badge, Choix, Recherche } from '../crm/dossier';
 import { couleurs, polices } from '../theme';
+import { CommentaireCoach, commenteeRealisation, infosRealisation } from './commentaire-seance';
 import { Action, Ligne, ts } from './commun';
 
 export const dateParis = (iso: string) =>
@@ -207,7 +208,7 @@ export function SeancesRealisees({
               </Text>
             )}
             {filtrees.map((s) => (
-              <CarteSeance key={s.r.id} s={s} onOuvrirProgramme={onOuvrirProgramme} />
+              <CarteSeance key={s.r.id} s={s} toutes={donnee} onOuvrirProgramme={onOuvrirProgramme} />
             ))}
           </View>
           <ActivitesDuProfil clientId={profil.clientId} />
@@ -356,8 +357,9 @@ function Comparaison({ seances }: { seances: SeanceBilan[] }) {
   );
 }
 
-function CarteSeance({ s, onOuvrirProgramme }: { s: SeanceBilan; onOuvrirProgramme: (id: string) => void }) {
+function CarteSeance({ s, toutes, onOuvrirProgramme }: { s: SeanceBilan; toutes: SeanceBilan[]; onOuvrirProgramme: (id: string) => void }) {
   const { r } = s;
+  const realisations = useMemo(() => toutes.map((x) => x.r), [toutes]);
   return (
     <View style={[ts.carte, { padding: 16, gap: 4 }]}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
@@ -408,6 +410,9 @@ function CarteSeance({ s, onOuvrirProgramme }: { s: SeanceBilan; onOuvrirProgram
             </Ligne>
           </View>
         ))}
+      </View>
+      <View style={{ marginTop: 8 }}>
+        <CommentaireCoach replie seance={commenteeRealisation(r)} infos={infosRealisation(r, realisations, {})} />
       </View>
     </View>
   );

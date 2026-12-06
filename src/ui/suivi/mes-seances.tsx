@@ -20,6 +20,7 @@ import { Action, jourCourt, Ligne, ts } from '../entrainement/commun';
 import { GrilleSemaines, Legende, type Choix } from '../entrainement/grille-semaines';
 import { useMinuteurs } from '../entrainement/minuteurs';
 import { SeanceLog } from '../entrainement/seance-log';
+import { MotDuCoach } from '../entrainement/commentaire-seance';
 import { DetailSeance } from '../entrainement/suivi-client';
 import { couleurs, polices } from '../theme';
 import { DetailActiviteLibre, FormulaireActiviteLibre, resumeActivite } from './activite-libre';
@@ -179,6 +180,7 @@ export function MesSeances({ clientId, apercu }: { clientId: string; apercu?: bo
                   Le {jourCourt(jourParis(libre.debut))} · {resumeActivite(libre)}
                 </Text>
                 <DetailActiviteLibre a={libre} />
+                <MotDuCoach clientId={clientId} cible={{ type: 'activite', id: libre.id }} />
                 {!apercu && estLibre(libre) && (
                   <Ligne>
                     <Action petit variante="contour" libelle="Modifier" onPress={() => (setAjout(null), setModif(libre))} />
@@ -186,7 +188,10 @@ export function MesSeances({ clientId, apercu }: { clientId: string; apercu?: bo
                 )}
               </View>
             ) : r ? (
-              <DetailSeance r={r} toutes={espace.donnee.realisations} prescriptions={prescriptions} videos={[]} />
+              <View style={{ gap: 12 }}>
+                <DetailSeance r={r} toutes={espace.donnee.realisations} prescriptions={prescriptions} videos={[]} />
+                <MotDuCoach clientId={clientId} cible={{ type: 'programme', id: r.id }} />
+              </View>
             ) : pastille ? (
               <View style={{ borderTopWidth: 1, borderTopColor: couleurs.bordure, paddingTop: 12, gap: 8 }}>
                 <Text style={ts.titre}>{titreClient(pastille.titre)}</Text>
