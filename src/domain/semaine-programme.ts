@@ -103,7 +103,8 @@ export function chronoDeLigne(l: Pick<LignePrescription, 'series' | 'repetitions
   let config: ConfigMinuteur | undefined;
   const avecRepos = new RegExp(`^(\\d{1,2})\\s*[×x]\\s*${N}${U}\\s*/\\s*${N}${U}$`, 'i').exec(r);
   const sansRepos = new RegExp(`^(\\d{1,2})\\s*[×x]\\s*${N}\\s*(s|min)$`, 'i').exec(r);
-  const seul = new RegExp(`^${N}\\s*(s|min)$`, 'i').exec(r);
+  // « 35–40 min » : le chrono part sur le bas de la fourchette.
+  const seul = new RegExp(`^${N}(\\s*[–-]\\s*\\d+(?:[.,]\\d+)?)?\\s*(s|min)$`, 'i').exec(r);
   if (avecRepos) {
     const uniteTravail = avecRepos[3] ?? avecRepos[5] ?? 's';
     config = {
@@ -123,21 +124,44 @@ export function chronoDeLigne(l: Pick<LignePrescription, 'series' | 'repetitions
       reposEntreToursS: series > 1 ? recup : 0,
       type: 'intervalles',
     };
-  } else if (seul && series >= 2) {
-    config = { exercices: 1, travailS: enSecondes(seul[1], seul[2]), reposS: 0, tours: series, reposEntreToursS: recup, type: 'intervalles' };
+  } else if (seul && ((series >= 2 && !seul[2]) || (series === 1 && enSecondes(seul[1], seul[3]) >= 300))) {
+    // Plusieurs séries : des tours (pas de fourchette). Une seule de 5 min ou plus (footing, sortie longue) : un compte à rebours, sans montre.
+    config = { exercices: 1, travailS: enSecondes(seul[1], seul[3]), reposS: 0, tours: series, reposEntreToursS: series > 1 ? recup : 0, type: 'intervalles' };
   }
   if (!config) return undefined;
   const ok =
     config.exercices >= 1 && config.exercices <= 30 && config.travailS >= 5 && config.travailS <= 3600 && config.reposS <= 3600 && config.tours <= 60 && config.reposEntreToursS <= 3600;
-  return ok && config.exercices * config.tours > 1 ? config : undefined;
+  return ok && (config.exercices * config.tours > 1 || config.travailS >= 300) ? config : undefined;
 }
 
 const duree = (s: number) => (s % 60 === 0 ? `${s / 60} min` : s > 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
 
 /** Résumé d'un chrono de course : « 8 × 30 s / 30 s · 2 tours · 3 min entre les tours ». */
 export function resumeChronoCourse(c: ConfigMinuteur): string {
+  if (c.exercices * c.tours === 1) return `${duree(c.travailS)} de course`;
   const effort = `${c.exercices > 1 ? `${c.exercices} × ` : ''}${duree(c.travailS)}${c.reposS > 0 ? ` / ${duree(c.reposS)}` : ''}`;
   const tours = c.tours > 1 ? ` · ${c.tours} ${c.exercices > 1 ? 'tours' : 'fois'}` : '';
   const entre = c.tours > 1 && c.reposEntreToursS > 0 ? ` · ${duree(c.reposEntreToursS)} de récup entre` : '';
   return effort + tours + entre;
+}
+
+const SEC = (n: string, u: string) => Math.round(Number(n.replace(',', '.')) * (u === 'min' ? 60 : 1));
+
+/** Temps d'effort prévu par série, lu dans les répétitions : « 35 min », « 35–40 min » (le bas), « 8 × 30 s / 30 s » (8 × 30 s), « 6 × 2 min ». */
+export function dureePrevue(l: Pick<LignePrescription, 'repetitions'>): number | undefined {
+  const r = (l.repetitions ?? '').trim();
+  const fois = /^(\d{1,2})\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(s|min)(?:\s*\/.*)?$/i.exec(r);
+  if (fois) return Number(fois[1]) * SEC(fois[2], fois[3].toLowerCase());
+  const seul = /^(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*(s|min)$/i.exec(r);
+  if (seul) return SEC(seul[1], seul[2].toLowerCase());
+  return undefined;
+}
+
+/** Distance prévue par série : « 5 × 1000 m » → 5000, « 1000 m », « 5 km ». */
+export function distancePrevue(l: Pick<LignePrescription, 'repetitions'>): number | undefined {
+  const r = (l.repetitions ?? '').trim();
+  const m = /^(?:(\d{1,2})\s*[×x]\s*)?(\d+(?:[.,]\d+)?)\s*(m|km)$/i.exec(r);
+  if (!m) return undefined;
+  const une = Number(m[2].replace(',', '.')) * (m[3].toLowerCase() === 'km' ? 1000 : 1);
+  return Math.round(une * Number(m[1] ?? 1));
 }

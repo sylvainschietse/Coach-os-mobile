@@ -28,7 +28,7 @@ import { Action, Ligne, TexteLong, ts } from './commun';
 import { AllureReelle, AllureVma } from './allure-vma';
 import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
-import { chronoDeLigne, resumeChronoCourse } from '@/domain/semaine-programme';
+import { chronoDeLigne, distancePrevue, dureePrevue, resumeChronoCourse } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideosExercice } from './videos-mouvement';
@@ -109,7 +109,7 @@ export const sale = (d: Brouillon) =>
  */
 export function proposition(l: LignePrescription, m: Mesure, avant?: number): number | undefined {
   const cible =
-    m === 'duree' ? l.dureeS : m === 'distance' ? l.distanceM : m === 'charge' ? l.chargeIndicative : m === 'repetitions' ? l.repetitionsMin : undefined;
+    m === 'duree' ? (l.dureeS ?? dureePrevue(l)) : m === 'distance' ? (l.distanceM ?? distancePrevue(l)) : m === 'charge' ? l.chargeIndicative : m === 'repetitions' ? l.repetitionsMin : undefined;
   return m === 'charge' ? (avant ?? cible) : (cible ?? avant);
 }
 /** Valeur proposée écrite dans une case : la durée en « 45:00 » dès une minute. */
@@ -700,7 +700,7 @@ function LigneSaisie({
         );
       })}
       {champs.some((c) => c.m === 'distance') && (
-        <AllureReelle texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} />
+        <AllureReelle texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} prevuS={l.dureeS ?? dureePrevue(l)} />
       )}
       {!apercu && <VideosExercice contexte={contexteVideo} videos={videosDeLExercice(videosClient, l, new Date())} onChange={onVideos} />}
     </View>

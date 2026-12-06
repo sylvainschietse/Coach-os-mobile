@@ -95,9 +95,8 @@ describe('chrono de fractionné déduit de la ligne', () => {
     expect(chronoDeLigne({ series: 3, repetitions: '7 min', recuperationS: 120 })).toMatchObject({ exercices: 1, travailS: 420, tours: 3, reposEntreToursS: 120 });
   });
 
-  it('pas de chrono pour une distance, un footing d’un bloc, ou une fourchette', () => {
+  it('pas de chrono pour une distance, une fourchette en plusieurs séries, ou des répétitions', () => {
     expect(chronoDeLigne({ series: 1, repetitions: '5 × 1000 m', recuperationS: 120 })).toBeUndefined();
-    expect(chronoDeLigne({ series: 1, repetitions: '45 min' })).toBeUndefined();
     expect(chronoDeLigne({ series: 3, repetitions: '6–8 min' })).toBeUndefined();
     expect(chronoDeLigne({ series: 3, repetitions: '10' })).toBeUndefined();
   });
@@ -114,5 +113,28 @@ describe('résumé du chrono de course', () => {
     expect(resumeChronoCourse({ exercices: 8, travailS: 30, reposS: 30, tours: 2, reposEntreToursS: 180 })).toBe('8 × 30 s / 30 s · 2 tours · 3 min de récup entre');
     expect(resumeChronoCourse({ exercices: 1, travailS: 420, reposS: 0, tours: 3, reposEntreToursS: 120 })).toBe('7 min · 3 fois · 2 min de récup entre');
     expect(resumeChronoCourse({ exercices: 6, travailS: 120, reposS: 90, tours: 1, reposEntreToursS: 0 })).toBe('6 × 2 min / 1 min 30 s');
+  });
+});
+
+describe('footing sans montre', () => {
+  it('un footing de 35 min a son compte à rebours ; une fourchette part sur le bas', async () => {
+    const { chronoDeLigne, resumeChronoCourse } = await import('@/domain/semaine-programme');
+    const c = chronoDeLigne({ series: 1, repetitions: '35 min' });
+    expect(c).toMatchObject({ exercices: 1, travailS: 2100, tours: 1 });
+    expect(resumeChronoCourse(c!)).toBe('35 min de course');
+    expect(chronoDeLigne({ series: 1, repetitions: '50–55 min' })).toMatchObject({ travailS: 3000 });
+    expect(chronoDeLigne({ series: 1, repetitions: '2 min' })).toBeUndefined();
+  });
+
+  it('propose le temps et la distance prévus, pour valider sans montre', async () => {
+    const { distancePrevue, dureePrevue } = await import('@/domain/semaine-programme');
+    expect(dureePrevue({ repetitions: '35 min' })).toBe(2100);
+    expect(dureePrevue({ repetitions: '35–40 min' })).toBe(2100);
+    expect(dureePrevue({ repetitions: '8 × 30 s / 30 s' })).toBe(240);
+    expect(dureePrevue({ repetitions: '6 × 2 min' })).toBe(720);
+    expect(dureePrevue({ repetitions: '5 × 1000 m' })).toBeUndefined();
+    expect(distancePrevue({ repetitions: '5 × 1000 m' })).toBe(5000);
+    expect(distancePrevue({ repetitions: '5 km' })).toBe(5000);
+    expect(distancePrevue({ repetitions: '35 min' })).toBeUndefined();
   });
 });

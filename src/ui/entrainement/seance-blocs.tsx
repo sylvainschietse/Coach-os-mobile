@@ -55,7 +55,7 @@ import { champsSaisie, clavier, DIFFICULTES, ecrit, invalide, proposition, sale,
 import { AllureReelle, AllureVma } from './allure-vma';
 import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
-import { chronoDeLigne, resumeChronoCourse } from '@/domain/semaine-programme';
+import { chronoDeLigne, dureePrevue, resumeChronoCourse } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideoIntegree } from './video-integree';
@@ -659,7 +659,7 @@ function CarteExercice({
           );
         })}
         {champs.some((c) => c.m === 'distance') && (
-          <AllureReelle sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} />
+          <AllureReelle sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} prevuS={l.dureeS ?? dureePrevue(l)} />
         )}
       </View>
     </View>
