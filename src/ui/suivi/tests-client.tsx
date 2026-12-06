@@ -22,6 +22,7 @@ import { BilanPosturalSection } from './bilan-postural';
 import { CatalogueTests } from '../tests-physiques/catalogue';
 import { FicheTest } from '../tests-physiques/fiche';
 import { ResultatsTestsPhysiques } from '../tests-physiques/historique';
+import { AlluresCourse } from '../tests-physiques/allures';
 import { arrondi, couleurs, espace, polices } from '../theme';
 
 const dateLisible = (jour: string) => new Date(`${jour}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -122,6 +123,7 @@ export function TestsClient({ clientId, prenom, ouvrirNouveau }: { clientId: str
         <Bouton variante="discret" libelle="Bilan complet" onPress={() => setEdite(testVide(nouvelId(), clientId, aujourdhui))} />
       </View>
       <ResultatsTestsPhysiques tests={tests} onRefaire={(id) => setVue({ quoi: 'fiche', id })} />
+      <AlluresCourse coach tests={tests} onFaireTest={() => setVue({ quoi: 'catalogue' })} />
       {tests.length === 0 && <Texte doux>Aucun test pour l’instant.</Texte>}
       {tests.length > 0 && <Text style={styles.section}>Historique</Text>}
       {tests.map((t) => (

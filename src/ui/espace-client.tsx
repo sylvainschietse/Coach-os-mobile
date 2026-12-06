@@ -36,6 +36,7 @@ import { Photos } from './suivi/photos';
 import { Quotidien } from './suivi/quotidien';
 import { Records } from './suivi/records';
 import { MesTestsPhysiques } from './tests-physiques/historique';
+import { MesAllures } from './tests-physiques/allures';
 import { Sport } from './suivi/sport';
 import { AjoutActiviteLibre } from './suivi/activite-libre';
 import { couleurs, espace, LARGEUR_CLIENT, polices, titreSection, univers, type CleUnivers } from './theme';
@@ -278,6 +279,7 @@ export function EspaceClient({
                 {rubrique === 'pr' && (
                   <View style={{ gap: espace(6) }}>
                     <Records key={clientId} clientId={clientId} />
+                    <MesAllures key={`allures-${clientId}`} clientId={clientId} />
                     <MesTestsPhysiques key={`tests-${clientId}`} clientId={clientId} familles={['cardio', 'puissance', 'renfo', 'force', 'equilibre', 'vitesse']} titre="Mes tests physiques" />
                   </View>
                 )}

@@ -52,6 +52,7 @@ import { vibrer } from '@/lib/vibrer';
 import { DefilementClavier } from '../clavier';
 import { couleurs, nuit, polices } from '../theme';
 import { champsSaisie, DIFFICULTES, invalide, proposition, sale, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Enregistrement } from './seance-log';
+import { AllureVma } from './allure-vma';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideoIntegree } from './video-integree';
@@ -586,6 +587,7 @@ function CarteExercice({
         <SurTaMachine exercice={l.exercice} marques={marques} sombre />
         {l.elastique && <PastilleElastique e={l.elastique} sombre />}
         {!!l.consignes?.trim() && <Text style={[styles.doux, { color: nuit.texteTertiaire }]}>{l.consignes.trim()}</Text>}
+        <AllureVma sombre texte={`${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
         {l.minuteur && (
           <View style={{ alignSelf: 'flex-start' }}>
             <Bouton

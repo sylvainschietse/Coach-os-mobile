@@ -25,6 +25,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 
 import { couleurs, polices } from '../theme';
 import { Action, Ligne, TexteLong, ts } from './commun';
+import { AllureVma } from './allure-vma';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideosExercice } from './videos-mouvement';
@@ -559,6 +560,7 @@ function LigneSaisie({
         {l.exercice.videoUrl && <VignetteVideo url={l.exercice.videoUrl} nom={l.exercice.nom} largeur={96} />}
       </View>
       <TexteLong texte={l.consignes} style={{ fontSize: 13, color: couleurs.texteDoux }} />
+      <AllureVma texte={`${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
       <View style={{ marginTop: 6 }}>
         <SurTaMachine exercice={l.exercice} marques={marques} />
       </View>

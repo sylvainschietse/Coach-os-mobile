@@ -1,4 +1,5 @@
 // Cardio : endurance, VMA, VO2max et récupération du cœur.
+import { vmaDepuisCourse } from '../allures';
 import { arrondir, niveauVo2, num, seuils, type ProfilTest, type ProtocoleTest, type Resultat } from './types';
 
 /** La VMA mène à la VO2max : VO2max ≈ 3,5 × VMA (km/h). */
@@ -177,6 +178,39 @@ export const CARDIO: ProtocoleTest[] = [
     calcul: (v, p) => {
       const d = num(v, 'distance');
       return d === undefined ? [] : depuisVma(d / 100, p);
+    },
+  },
+  {
+    id: 'chrono-course',
+    nom: 'Chrono d’une course récente',
+    famille: 'cardio',
+    objectif: 'Estimer la VMA sans test, à partir du temps d’une course récente courue à fond (5 km, 10 km, semi…).',
+    duree: 2,
+    niveau: 'tous',
+    materiel: ['Le temps officiel ou celui de la montre', 'Une course de moins de 2 mois, sur route plate'],
+    deroule: [
+      'Demande à ton client le temps d’une course récente, faite à fond.',
+      'Note la distance exacte en mètres (5 000, 10 000, 21 097 pour un semi, 42 195 pour un marathon).',
+      'Note le temps, par exemple « 52:30 » ou « 1:48:00 ».',
+    ],
+    conseils: [
+      'Plus la course est courte (5 à 10 km), plus l’estimation est juste.',
+      'Une course en côte, par forte chaleur ou faite sans forcer donne une VMA trop basse.',
+      'Un vrai test de VMA (VAMEVAL, 45-15, demi-Cooper) reste plus précis.',
+    ],
+    champs: [
+      { id: 'distance', libelle: 'Distance', unite: 'm', min: 1000, max: 42195, aide: '5000 pour un 5 km, 21097 pour un semi' },
+      { id: 'temps', libelle: 'Temps', type: 'temps', unite: 's', min: 180, max: 25200 },
+    ],
+    mieux: 'haut',
+    source: 'Part de la VMA tenue selon la durée de l’effort : repères d’entraîneurs',
+    calcul: (v, p) => {
+      const d = num(v, 'distance');
+      const t = num(v, 'temps');
+      if (d === undefined || t === undefined) return [];
+      const vma = vmaDepuisCourse(d, t);
+      const moyenne = { libelle: 'Vitesse moyenne', valeur: arrondir((d / t) * 3.6), unite: 'km/h' };
+      return vma === undefined ? [moyenne] : [...depuisVma(vma, p).map((r) => (r.libelle === 'VMA' ? { ...r, libelle: 'VMA estimée' } : r)), moyenne];
     },
   },
   {
