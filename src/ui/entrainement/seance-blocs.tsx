@@ -51,8 +51,9 @@ import { vibrer } from '@/lib/vibrer';
 
 import { DefilementClavier } from '../clavier';
 import { couleurs, nuit, polices } from '../theme';
-import { champsSaisie, DIFFICULTES, invalide, proposition, sale, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Enregistrement } from './seance-log';
-import { AllureVma } from './allure-vma';
+import { champsSaisie, clavier, DIFFICULTES, ecrit, invalide, proposition, sale, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Enregistrement } from './seance-log';
+import { AllureReelle, AllureVma } from './allure-vma';
+import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
 import { chronoDeLigne } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
@@ -592,6 +593,7 @@ function CarteExercice({
         {!!l.consignes?.trim() && <Text style={[styles.doux, { color: nuit.texteTertiaire }]}>{l.consignes.trim()}</Text>}
         <CetteSemaine ligne={l} sombre />
         <AllureVma sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
+        <RemplirAvecMontre l={l} dejaRempli={!!d.vals[`${l.id}:1`]?.duree?.trim()} onChanger={onChanger} />
         {chrono && (
           <View style={{ alignSelf: 'flex-start' }}>
             <Bouton
@@ -635,9 +637,8 @@ function CarteExercice({
                     key={c.m}
                     accessibilityLabel={`${l.exercice.nom}, série ${n}, ${c.titre.toLowerCase().replace(/ \(.*\)/, '')}`}
                     aria-invalid={invalide(c, v[c.m])}
-                    inputMode={c.decimal ? 'decimal' : 'numeric'}
-                    keyboardType={c.decimal ? 'decimal-pad' : 'number-pad'}
-                    placeholder={p !== undefined ? String(p).replace('.', ',') : c.unite}
+                    {...clavier(c)}
+                    placeholder={p !== undefined ? ecrit(p, c.m) : c.unite}
                     placeholderTextColor={nuit.propose}
                     value={v[c.m] ?? ''}
                     onChangeText={(x) => onChanger(k, c.m, x)}
@@ -657,6 +658,9 @@ function CarteExercice({
             </View>
           );
         })}
+        {champs.some((c) => c.m === 'distance') && (
+          <AllureReelle sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} />
+        )}
       </View>
     </View>
   );

@@ -26,7 +26,7 @@ import { useDictee } from '../dictee';
 import { Jauge, useProgression } from '../motivation/badges';
 import { couleurs, polices } from '../theme';
 import { Lueur, nuit, Principal } from './seance-blocs';
-import { champsSaisie, invalide, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Champ, type SaisieLibre } from './seance-log';
+import { champsSaisie, clavier, invalide, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Champ, type SaisieLibre } from './seance-log';
 import { etatA11y } from '@/lib/accessibilite';
 
 /** Délai du rappel après le début : une séance dure souvent une heure, on relance une heure plus tard. */
@@ -661,7 +661,7 @@ function Valider({
                                 accessibilityLabel={`${l.exercice.nom}, série ${n}, ${c.titre}`}
                                 value={d.vals[k]?.[c.m] ?? ''}
                                 onChangeText={(v) => onChanger(k, c.m, v)}
-                                keyboardType={c.decimal ? 'decimal-pad' : 'number-pad'}
+                                {...clavier(c)}
                                 placeholder={c.unite}
                                 placeholderTextColor={nuit.propose}
                                 style={[styles.champ, manque && !d.vals[k]?.[c.m]?.trim() && c.m !== 'charge' && { borderColor: '#F59E0B', backgroundColor: '#2A1F0B' }]}
