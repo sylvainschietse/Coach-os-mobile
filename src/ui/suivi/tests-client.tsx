@@ -23,6 +23,7 @@ import { CatalogueTests } from '../tests-physiques/catalogue';
 import { FicheTest } from '../tests-physiques/fiche';
 import { ResultatsTestsPhysiques } from '../tests-physiques/historique';
 import { AlluresCourse } from '../tests-physiques/allures';
+import { SuiviCourse } from '../tests-physiques/suivi-course';
 import { PreparationHyrox } from '../hyrox/preparation';
 import { arrondi, couleurs, espace, polices } from '../theme';
 
@@ -125,6 +126,7 @@ export function TestsClient({ clientId, prenom, ouvrirNouveau }: { clientId: str
       </View>
       <ResultatsTestsPhysiques tests={tests} onRefaire={(id) => setVue({ quoi: 'fiche', id })} />
       <AlluresCourse coach tests={tests} onFaireTest={() => setVue({ quoi: 'catalogue' })} />
+      <SuiviCourse coach clientId={clientId} tests={tests} onTestAjoute={charge.recharger} />
       <PreparationHyrox coach clientId={clientId} tests={tests} onFaireTest={() => setVue({ quoi: 'fiche', id: 'hyrox-demi' })} />
       {tests.length === 0 && <Texte doux>Aucun test pour l’instant.</Texte>}
       {tests.length > 0 && <Text style={styles.section}>Historique</Text>}

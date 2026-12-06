@@ -9,6 +9,7 @@ import type { TestClient } from '@/domain/tests-client';
 import { useCharger } from '@/lib/useCharger';
 
 import { Bouton } from '../composants';
+import { SuiviCourse } from './suivi-course';
 import { arrondi, couleurs, espace, polices } from '../theme';
 
 const dateLisible = (j: string) => new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -76,7 +77,12 @@ export function AlluresCourse({ tests, coach, onFaireTest }: { tests: TestClient
 export function MesAllures({ clientId }: { clientId: string }) {
   const charge = useCharger(() => depot.testsClient(clientId), `mes-allures-${clientId}`);
   if (!charge.donnee) return null;
-  return <AlluresCourse tests={charge.donnee} />;
+  return (
+    <>
+      <AlluresCourse tests={charge.donnee} />
+      <SuiviCourse clientId={clientId} tests={charge.donnee} />
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
