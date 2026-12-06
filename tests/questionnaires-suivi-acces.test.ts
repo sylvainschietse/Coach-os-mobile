@@ -95,3 +95,49 @@ describe('questionnaires de suivi', () => {
     await db.exec(readFileSync(join(__dirname, '../supabase/migrations/20261211000000_questionnaires_suivi.sql'), 'utf8'));
   });
 });
+
+describe('envois automatiques de questionnaires', () => {
+  const nouveau = '30000000-0000-4000-8000-0000000000c1';
+  const envoyes = async (client: string) =>
+    (await db.query<{ modele: string }>(`select modele from public.questionnaires_suivi where client_id = $1 and statut = 'envoye' order by modele`, [client])).rows.map((r) => r.modele);
+
+  it('chaque coach règle les siens, et ne voit pas ceux des autres', async () => {
+    await en(ids.userCoach1, `insert into public.questionnaires_auto (coach_id, modele, quand, jour) values ($1, 'bienvenue', 'arrivee', 1), ($1, 'check-in', 'semaine', 7), ($1, 'motivation-courte', 'mois', 1)`, [ids.coach1]);
+    expect((await en(ids.userCoach2, `select modele from public.questionnaires_auto`)).rows).toEqual([]);
+    await expect(en(ids.userCoach2, `insert into public.questionnaires_auto (coach_id, modele, quand) values ($1, 'sante', 'arrivee')`, [ids.coach1])).rejects.toThrow();
+    await expect(en(ids.userClientA, `insert into public.questionnaires_auto (coach_id, modele, quand) values ($1, 'sante', 'arrivee')`, [ids.coach1])).rejects.toThrow();
+  });
+
+  it('un nouveau client reçoit tout de suite les questionnaires d’arrivée', async () => {
+    await db.query(`insert into public.clients (id, coach_id, prenom) values ($1, $2, 'Chloé')`, [nouveau, ids.coach1]);
+    expect(await envoyes(nouveau)).toEqual(['bienvenue']);
+  });
+
+  it('chaque matin, les envois du jour partent une seule fois', async () => {
+    // Le 13 décembre 2026 est un dimanche : le point de la semaine part, pas la motivation du mois.
+    await db.query(`update public.clients set created_at = '2026-12-01' where id = $1`, [ids.clientA]);
+    const avant = await envoyes(ids.clientA);
+    await db.query(`select public._envoyer_questionnaires_auto('2026-12-13')`);
+    expect(await envoyes(ids.clientA)).toEqual([...avant, 'check-in'].sort());
+    // Toujours en attente : pas de doublon le dimanche suivant.
+    await db.query(`select public._envoyer_questionnaires_auto('2026-12-20')`);
+    expect((await envoyes(ids.clientA)).filter((m) => m === 'check-in')).toHaveLength(1);
+    // Le 1er du mois : la motivation.
+    await db.query(`select public._envoyer_questionnaires_auto('2027-01-01')`);
+    expect(await envoyes(ids.clientA)).toContain('motivation-courte');
+    // Le client d'un autre coach ne reçoit rien.
+    expect(await envoyes(ids.clientB)).toEqual([]);
+  });
+
+  it('un réglage coupé ne part plus, et la fonction n’est pas appelable par un utilisateur', async () => {
+    await en(ids.userCoach1, `update public.questionnaires_auto set actif = false`);
+    const avant = await envoyes(nouveau);
+    await db.query(`select public._envoyer_questionnaires_auto('2026-12-27')`);
+    expect(await envoyes(nouveau)).toEqual(avant);
+    await expect(en(ids.userCoach1, `select public._envoyer_questionnaires_auto()`)).rejects.toThrow();
+  });
+
+  it('la migration peut être collée deux fois', async () => {
+    await db.exec(readFileSync(join(__dirname, '../supabase/migrations/20261212000000_questionnaires_auto.sql'), 'utf8'));
+  });
+});
