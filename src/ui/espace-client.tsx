@@ -42,6 +42,7 @@ import { AjoutActiviteLibre } from './suivi/activite-libre';
 import { couleurs, espace, LARGEUR_CLIENT, polices, titreSection, univers, type CleUnivers } from './theme';
 import { UniversPage } from './univers';
 import { BulleAstuce } from './aide/astuce';
+import { QuestionnairesAFaire } from './questionnaires/questionnaires-client';
 
 /** « moi » n'est plus dans la barre : c'est la page Mon compte, ouverte depuis l'avatar (ou un lien qui la demande). */
 export type OngletClient = 'accueil' | 'programme' | 'suivi' | 'nutrition' | 'moi';
@@ -227,6 +228,7 @@ export function EspaceClient({
                     // puis où j'en suis, puis le reste (messages, calendrier).
                     <>
                       {!apercu && <MesRendezVous clientId={clientId} />}
+                      {!apercu && <QuestionnairesAFaire clientId={clientId} />}
                       <Text accessibilityRole="header" style={[titreSection, { marginTop: 8 }]}>
                         Où j’en suis
                       </Text>
