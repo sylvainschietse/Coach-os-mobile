@@ -2,6 +2,7 @@
 import { CARDIO } from './cardio';
 import { EQUILIBRE } from './equilibre';
 import { FORCE } from './force';
+import { HYROX_TESTS } from './hyrox';
 import { MORPHO } from './morpho';
 import { PUISSANCE } from './puissance';
 import { RENFO } from './renfo';
@@ -11,7 +12,7 @@ import { VITESSE } from './vitesse';
 export * from './types';
 export { FORMULES_1RM } from './force';
 
-export const TESTS_PHYSIQUES: ProtocoleTest[] = [...CARDIO, ...PUISSANCE, ...MORPHO, ...RENFO, ...FORCE, ...EQUILIBRE, ...VITESSE];
+export const TESTS_PHYSIQUES: ProtocoleTest[] = [...CARDIO, ...PUISSANCE, ...MORPHO, ...RENFO, ...FORCE, ...EQUILIBRE, ...VITESSE, ...HYROX_TESTS];
 
 const PAR_ID = new Map(TESTS_PHYSIQUES.map((t) => [t.id, t]));
 export const protocole = (id: string) => PAR_ID.get(id);
