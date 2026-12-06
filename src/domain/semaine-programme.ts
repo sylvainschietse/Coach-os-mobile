@@ -131,3 +131,13 @@ export function chronoDeLigne(l: Pick<LignePrescription, 'series' | 'repetitions
     config.exercices >= 1 && config.exercices <= 30 && config.travailS >= 5 && config.travailS <= 3600 && config.reposS <= 3600 && config.tours <= 60 && config.reposEntreToursS <= 3600;
   return ok && config.exercices * config.tours > 1 ? config : undefined;
 }
+
+const duree = (s: number) => (s % 60 === 0 ? `${s / 60} min` : s > 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
+
+/** Résumé d'un chrono de course : « 8 × 30 s / 30 s · 2 tours · 3 min entre les tours ». */
+export function resumeChronoCourse(c: ConfigMinuteur): string {
+  const effort = `${c.exercices > 1 ? `${c.exercices} × ` : ''}${duree(c.travailS)}${c.reposS > 0 ? ` / ${duree(c.reposS)}` : ''}`;
+  const tours = c.tours > 1 ? ` · ${c.tours} ${c.exercices > 1 ? 'tours' : 'fois'}` : '';
+  const entre = c.tours > 1 && c.reposEntreToursS > 0 ? ` · ${duree(c.reposEntreToursS)} de récup entre` : '';
+  return effort + tours + entre;
+}

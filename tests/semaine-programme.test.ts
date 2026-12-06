@@ -107,3 +107,12 @@ describe('chrono de fractionné déduit de la ligne', () => {
     expect(chronoDeLigne({ series: 2, repetitions: '8 × 30 s / 30 s', minuteur })).toBe(minuteur);
   });
 });
+
+describe('résumé du chrono de course', () => {
+  it('parle en répétitions et en tours, pas en exercices', async () => {
+    const { resumeChronoCourse } = await import('@/domain/semaine-programme');
+    expect(resumeChronoCourse({ exercices: 8, travailS: 30, reposS: 30, tours: 2, reposEntreToursS: 180 })).toBe('8 × 30 s / 30 s · 2 tours · 3 min de récup entre');
+    expect(resumeChronoCourse({ exercices: 1, travailS: 420, reposS: 0, tours: 3, reposEntreToursS: 120 })).toBe('7 min · 3 fois · 2 min de récup entre');
+    expect(resumeChronoCourse({ exercices: 6, travailS: 120, reposS: 90, tours: 1, reposEntreToursS: 0 })).toBe('6 × 2 min / 1 min 30 s');
+  });
+});

@@ -38,7 +38,7 @@ export function SuiviCourse({ clientId, tests, coach, onTestAjoute }: { clientId
   const max = Math.max(1, ...semaines.map((s) => s.minutes));
   const alertes = alertesSortieLongue(sorties, jour);
   const v = vmaActuelle(tests);
-  const chronos = chronosPrometteurs(sorties, v?.vma, v?.date ?? '0000-00-00', jour);
+  const chronos = chronosPrometteurs(sorties, v?.vma, v?.date ?? '0000-00-00', jour).slice(0, coach ? 3 : 1);
   const derniere = semaines.at(-1)!;
 
   const utiliser = async (c: ChronoPrometteur) => {

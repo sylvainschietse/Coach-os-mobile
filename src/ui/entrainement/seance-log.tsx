@@ -28,7 +28,7 @@ import { Action, Ligne, TexteLong, ts } from './commun';
 import { AllureReelle, AllureVma } from './allure-vma';
 import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
-import { chronoDeLigne } from '@/domain/semaine-programme';
+import { chronoDeLigne, resumeChronoCourse } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideosExercice } from './videos-mouvement';
@@ -600,7 +600,7 @@ function LigneSaisie({
             petit
             variante="contour"
             icone={Timer}
-            libelle={`Chrono · ${resumeMinuteur(chrono)}`}
+            libelle={`Chrono · ${l.minuteur ? resumeMinuteur(chrono) : resumeChronoCourse(chrono)}`}
             onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(chrono), titre: l.exercice.nom } })}
           />
         )}
