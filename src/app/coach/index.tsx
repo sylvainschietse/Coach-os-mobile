@@ -56,6 +56,7 @@ import { Carte, Chargement, Erreur, Puce, Puces, Texte } from '@/ui/composants';
 import { Bilans, EditeurBilan } from '@/ui/crm/bilans';
 import { Boosters } from '@/ui/crm/boosters';
 import { ChoisirClientTest } from '@/ui/suivi/choisir-client-test';
+import { ouvrirCatalogueTests } from '@/ui/suivi/tests-client';
 import { BoutonCloche } from '@/ui/notifications/cloche';
 import { estAuto, REGLAGES_RELANCES } from '@/domain/relances-coach';
 import { EspaceProfil, SECTIONS_PROFIL, type SectionProfil } from '@/ui/espace-profil';
@@ -376,6 +377,7 @@ export default function EspaceCoach() {
                     onFermer={() => setChoixTest(false)}
                     onChoisir={(id) => {
                       setChoixTest(false);
+                      ouvrirCatalogueTests();
                       router.setParams({ ...FERME, contact: id, volet: 'tests' });
                     }}
                   />
