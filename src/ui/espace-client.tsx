@@ -35,6 +35,7 @@ import { Objectifs } from './suivi/objectifs';
 import { Photos } from './suivi/photos';
 import { Quotidien } from './suivi/quotidien';
 import { Records } from './suivi/records';
+import { MesTestsPhysiques } from './tests-physiques/historique';
 import { Sport } from './suivi/sport';
 import { AjoutActiviteLibre } from './suivi/activite-libre';
 import { couleurs, espace, LARGEUR_CLIENT, polices, titreSection, univers, type CleUnivers } from './theme';
@@ -269,11 +270,17 @@ export function EspaceClient({
                 {rubrique === 'mesures' && (
                   <View style={{ gap: espace(6) }}>
                     <Mensurations key={clientId} clientId={clientId} />
+                    <MesTestsPhysiques key={`tests-${clientId}`} clientId={clientId} familles={['morpho']} titre="Mes tests : corps et mobilité" />
                     <Photos key={`photos-${clientId}`} clientId={clientId} proprietaire={!apercu} />
                   </View>
                 )}
                 {rubrique === 'force' && <MaForce key={clientId} clientId={clientId} />}
-                {rubrique === 'pr' && <Records key={clientId} clientId={clientId} />}
+                {rubrique === 'pr' && (
+                  <View style={{ gap: espace(6) }}>
+                    <Records key={clientId} clientId={clientId} />
+                    <MesTestsPhysiques key={`tests-${clientId}`} clientId={clientId} familles={['cardio', 'puissance', 'renfo', 'force', 'equilibre', 'vitesse']} titre="Mes tests physiques" />
+                  </View>
+                )}
                 {/* En aperçu, le coach peut aussi noter une journée pour son client (pendant une séance, par exemple). */}
                 {rubrique === 'quotidien' && <Quotidien key={clientId} clientId={clientId} cibles parCoach={!!apercu} />}
                 {/* Données de santé : en aperçu, la coach ne voit que ce que la cliente partage. */}
