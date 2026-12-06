@@ -1,6 +1,6 @@
 // Mon profil (bouton en haut de l'espace coach) : tout ce qui concerne le coach lui-même et ses réglages. Une seule liste
 // rangée par thème, comme Mon compte côté client ; toucher une ligne ouvre sa rubrique, « Mon profil » ramène à la liste.
-import { ArrowLeft, Bell, CalendarDays, ChevronRight, CreditCard, LogOut, Newspaper, RefreshCw, Tag, UserRound, type LucideIcon } from '@/ui/icones';
+import { ArrowLeft, Bell, CalendarDays, ChevronRight, ClipboardList, CreditCard, LogOut, Newspaper, RefreshCw, Tag, UserRound, type LucideIcon } from '@/ui/icones';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { demanderSortie } from '@/lib/brouillon';
@@ -14,9 +14,10 @@ import { MesOffres } from './offres/mes-offres';
 import { MesNewsletters } from './newsletters/mes-newsletters-differee';
 import { AlertesTelephone } from './notifications/alertes';
 import { MonProfilCoach } from './profil-coach';
+import { MesQuestionnairesAuto } from './questionnaires/questionnaires-auto';
 import { couleurs, espace, polices } from './theme';
 
-export type SectionProfil = 'infos' | 'facturation' | 'offres' | 'agenda' | 'notifications' | 'relances' | 'newsletters';
+export type SectionProfil = 'infos' | 'facturation' | 'offres' | 'agenda' | 'notifications' | 'relances' | 'newsletters' | 'questionnaires';
 export const SECTIONS_PROFIL: OngletDef<SectionProfil>[] = [
   { cle: 'infos', libelle: 'Mes infos' },
   { cle: 'facturation', libelle: 'Paiement et factures' },
@@ -24,6 +25,7 @@ export const SECTIONS_PROFIL: OngletDef<SectionProfil>[] = [
   { cle: 'agenda', libelle: 'Agenda' },
   { cle: 'notifications', libelle: 'Notifications' },
   { cle: 'relances', libelle: 'Mes relances' },
+  { cle: 'questionnaires', libelle: 'Mes questionnaires' },
   { cle: 'newsletters', libelle: 'Mes newsletters' },
 ];
 
@@ -41,6 +43,7 @@ const GROUPES: { titre: string; entrees: Entree[] }[] = [
     titre: 'Mon organisation',
     entrees: [
       { cle: 'agenda', icone: CalendarDays, detail: 'Horaires, lieux, Google Agenda', fond: '#E2E8FF', teinte: '#1A2D73' },
+      { cle: 'questionnaires', icone: ClipboardList, detail: 'Ceux qui partent tout seuls : à l’arrivée, chaque semaine, chaque mois', fond: '#FFE4EC', teinte: '#8A1538' },
       { cle: 'relances', icone: RefreshCw, detail: 'Textes, relances coupées, mes propres relances', fond: couleurs.violetClair, teinte: '#4A3699' },
       { cle: 'notifications', icone: Bell, detail: 'Ce que mon téléphone m’envoie', fond: '#DDF3E5', teinte: '#0F4D2A' },
     ],
@@ -72,6 +75,7 @@ export function EspaceProfil({
         {section === 'agenda' && <ReglagesAgendaCoach />}
         {section === 'notifications' && <AlertesTelephone role="coach" />}
         {section === 'newsletters' && <MesNewsletters />}
+        {section === 'questionnaires' && <MesQuestionnairesAuto />}
         {section === 'relances' && (
           <>
             <MesRelances />

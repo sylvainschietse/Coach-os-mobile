@@ -611,3 +611,48 @@ export const aRemplir = (liste: QuestionnaireClient[]) =>
 
 /** Déjà envoyé et pas encore rempli : on ne le renvoie pas une seconde fois. */
 export const dejaEnAttente = (liste: QuestionnaireClient[], modele: string) => liste.some((q) => q.modele === modele && q.statut === 'envoye');
+
+// --- Envois automatiques ---------------------------------------------------------------------------------------
+
+export type QuandAuto = 'arrivee' | 'semaine' | 'quinzaine' | 'mois';
+
+/** Un questionnaire qui part tout seul : à l'arrivée d'un client, ou à intervalle régulier, le jour choisi. */
+export interface RegleAuto {
+  modele: string;
+  quand: QuandAuto;
+  /** 1 = lundi … 7 = dimanche (semaine, quinzaine) ; 1 à 28 (mois). Sans objet à l'arrivée. */
+  jour: number;
+  actif: boolean;
+}
+
+export const QUAND_AUTO: { id: QuandAuto; libelle: string }[] = [
+  { id: 'arrivee', libelle: 'À l’arrivée' },
+  { id: 'semaine', libelle: 'Chaque semaine' },
+  { id: 'quinzaine', libelle: 'Toutes les 2 semaines' },
+  { id: 'mois', libelle: 'Chaque mois' },
+];
+
+export const JOURS_SEMAINE = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+
+/** Le réglage conseillé au départ : l'accueil et la santé à l'arrivée, un point chaque semaine, la motivation chaque mois. */
+export const REGLES_CONSEILLEES: RegleAuto[] = [
+  { modele: 'bienvenue', quand: 'arrivee', jour: 1, actif: true },
+  { modele: 'sante', quand: 'arrivee', jour: 1, actif: true },
+  { modele: 'check-in', quand: 'semaine', jour: 7, actif: true },
+  { modele: 'fatigue', quand: 'semaine', jour: 1, actif: true },
+  { modele: 'motivation-courte', quand: 'mois', jour: 1, actif: true },
+];
+
+/** « Chaque semaine, le dimanche » ; « Chaque mois, le 1er ». */
+export function quandLisible(r: Pick<RegleAuto, 'quand' | 'jour'>): string {
+  if (r.quand === 'arrivee') return 'À l’arrivée de chaque nouveau client';
+  if (r.quand === 'mois') return `Chaque mois, le ${r.jour === 1 ? '1er' : r.jour}`;
+  const j = JOURS_SEMAINE[(r.jour - 1) % 7] ?? 'lundi';
+  return r.quand === 'semaine' ? `Chaque semaine, le ${j}` : `Toutes les 2 semaines, le ${j}`;
+}
+
+/** Un jour valide pour la fréquence : un jour de semaine (1-7) ou un jour du mois (1-28). */
+export function jourValide(quand: QuandAuto, jour: number): number {
+  const max = quand === 'mois' ? 28 : 7;
+  return Math.min(max, Math.max(1, Math.round(jour) || 1));
+}

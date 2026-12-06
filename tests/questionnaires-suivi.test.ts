@@ -43,3 +43,17 @@ describe('bibliothèque de questionnaires', () => {
     expect(avancement(m, { sommeil: '3', stress: '3' })).toBe(0.5);
   });
 });
+
+describe('envois automatiques', () => {
+  it('décrit chaque fréquence en clair', async () => {
+    const { quandLisible, jourValide, REGLES_CONSEILLEES, modeleQuestionnaire } = await import('@/domain/questionnaires-suivi');
+    expect(quandLisible({ quand: 'arrivee', jour: 1 })).toBe('À l’arrivée de chaque nouveau client');
+    expect(quandLisible({ quand: 'semaine', jour: 7 })).toBe('Chaque semaine, le dimanche');
+    expect(quandLisible({ quand: 'quinzaine', jour: 1 })).toBe('Toutes les 2 semaines, le lundi');
+    expect(quandLisible({ quand: 'mois', jour: 1 })).toBe('Chaque mois, le 1er');
+    expect(jourValide('semaine', 12)).toBe(7);
+    expect(jourValide('mois', 31)).toBe(28);
+    expect(jourValide('mois', 0)).toBe(1);
+    for (const r of REGLES_CONSEILLEES) expect(modeleQuestionnaire(r.modele), r.modele).toBeDefined();
+  });
+});
