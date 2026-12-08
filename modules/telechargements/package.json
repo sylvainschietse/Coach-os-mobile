@@ -1,0 +1,6 @@
+{
+  "name": "telechargements",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enregistre un fichier dans le dossier Téléchargements du téléphone et l'ouvre dans une appli de lecture (Android)."
+}
