@@ -1,6 +1,6 @@
 # Parcours coach : ouvrir la fiche de Léa depuis Clients, tout de suite après l'arrivée (sans passer par Activité).
 # Il complète le parcours facture : sur iPhone, la fiche ne s'ouvrait pas après un passage par les paiements.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 name: Fiche client
 ---
 - launchApp:

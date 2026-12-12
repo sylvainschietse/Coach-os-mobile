@@ -1,5 +1,5 @@
 # Parcours coach puis client : la facture de Léa est visible dans sa fiche (coach) et dans « Mes factures » (client).
-appId: com.coachgo.app
+appId: fr.coachgo.app
 name: Facture
 ---
 - launchApp:
