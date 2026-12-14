@@ -36,6 +36,9 @@ export type Variant = {
   steps?: string[];
   adapted: boolean;
 };
+export type TypeEtape = 'prep' | 'cuisson' | 'four' | 'repos' | 'assemblage';
+export type Etape = { t: string; type: TypeEtape; min: number; feu?: 'doux' | 'moyen' | 'vif'; four?: number; actif?: boolean };
+export type Conservation = { frigo: number; congel: boolean; rechauffer: string };
 export type Recipe = {
   id: string;
   name: string;
@@ -55,6 +58,10 @@ export type Recipe = {
   yield: number;
   summary: string;
   steps: string[];
+  /** Fiche pas à pas : chaque étape avec son type, sa durée (min), le feu ou la température du four. */
+  etapes?: Etape[];
+  /** Combien de jours au frigo, congélation possible, comment réchauffer. */
+  conservation?: Conservation;
   photo?: { path: string; author: string; license: string; licenseUrl: string; source: string; title: string; illustrative: boolean };
   variants: Variant[];
 };
@@ -451,7 +458,10 @@ export function preparationFor(r: Recipe, v: Variant, portions = 1): string[] {
           if (/egg/.test(english) && /tofu/.test(to.original) && /pocher|logements|creux|casser|omelette|battre les|battre l’œuf|brouiller/i.test(s))
             return 'Émietter le tofu et le faire revenir 5 à 8 min avec un peu de l’huile prévue. Le répartir avec les légumes ou la sauce déjà préparés ; cette version ne se poche pas et ne forme pas une omelette.';
           if (/milk/.test(english)) s = s.replace(/du lait/gi, 'de la boisson au soja').replace(/le lait/gi, 'la boisson au soja');
-          return s.replace(new RegExp(token, 'gi'), replacement);
+          s = s.replace(new RegExp(token, 'gi'), replacement);
+          // Les repères de cuisson de la viande ou du poisson ne valent pas pour l’alternative.
+          if (!/egg|yog|milk/.test(english)) s = s.replace(/\s*\((?:[^()]*°C[^()]*|plus de rose|jus clair)\)/g, '');
+          return s;
         });
       }
     }

@@ -60,6 +60,7 @@ import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
 import { alternativesRepas } from '@/domain/nutrition/remplacement';
+import { detailEtape, texteConservation, texteTemps } from '@/domain/nutrition/fiche';
 import { totalJour, type PlanRepas } from '@/domain/plan-repas';
 import type { MomentRepas } from '@/domain/types';
 import { brouillonsOuverts, demanderSortie, ecrireBrouillon, lireBrouillon } from '@/lib/brouillon';
@@ -71,6 +72,7 @@ import { BoutonContour, Selecteur } from '../coque';
 import { CaseACocher, Modale, Repliable, Saisie } from '../crm/dossier';
 import { Action, Confirmation, Etat, ts } from '../entrainement/commun';
 import { couleurs, polices } from '../theme';
+import { BatchCooking } from './batch';
 import { Bloc, choixPortions, doux, Lien, Valeurs } from './commun';
 import { etatA11y } from '@/lib/accessibilite';
 
@@ -493,6 +495,7 @@ export function Planificateur({
               </View>
             </Repliable>
           </Bloc>
+          {(!search.trim() || /batch|cooking|menu/i.test(search)) && <BatchCooking largeur={width} onOuvrirRecette={(r) => open(r)} />}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             {list.slice(0, limit).map((r) => {
               const choice = options(r)[0];
@@ -907,14 +910,27 @@ export function Planificateur({
           </View>
           <View style={{ gap: 12 }}>
             <Text style={ts.titre}>Préparation · étape par étape</Text>
-            {preparationFor(selected, v, portion + portionsFoyer(foyer)).map((step, index) => (
-              <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontFamily: polices.texteGras, fontSize: 12, color: couleurs.blanc }}>{index + 1}</Text>
+            {!v.steps && !!selected.etapes && <Text style={doux}>{texteTemps(selected.etapes)}</Text>}
+            {preparationFor(selected, v, portion + portionsFoyer(foyer)).map((step, index) => {
+              const etape = v.steps ? undefined : selected.etapes?.[index];
+              return (
+                <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontFamily: polices.texteGras, fontSize: 12, color: couleurs.blanc }}>{index + 1}</Text>
+                  </View>
+                  <View style={{ flexShrink: 1, paddingTop: 4, gap: 2 }}>
+                    <Text style={[ts.texte, { lineHeight: 22 }]}>{step}</Text>
+                    {!!etape && !!detailEtape(etape) && <Text style={[doux, { fontSize: 12 }]}>{detailEtape(etape)}</Text>}
+                  </View>
                 </View>
-                <Text style={[ts.texte, { flexShrink: 1, paddingTop: 4, lineHeight: 22 }]}>{step}</Text>
+              );
+            })}
+            {!!selected.conservation && (
+              <View style={{ borderRadius: 8, backgroundColor: couleurs.discret, padding: 12, gap: 4 }}>
+                <Text style={ts.titreChamp}>Conservation et réchauffage</Text>
+                <Text style={ts.texte}>{texteConservation(selected.conservation, !!selected.etapes?.some((e) => e.type === 'cuisson' || e.type === 'four'))}</Text>
               </View>
-            ))}
+            )}
             {v.notes.map((n, i) => (
               <View key={i} style={{ borderRadius: 8, backgroundColor: couleurs.discret, padding: 12 }}>
                 <Text style={ts.texte}>{n}</Text>
