@@ -29,6 +29,7 @@ export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as ChartColumnIncreasing } from 'lucide-react-native/icons/chart-column-increasing';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as CheckCircle2 } from 'lucide-react-native/icons/circle-check';
+export { default as Gift } from 'lucide-react-native/icons/gift';
 export { default as ChefHat } from 'lucide-react-native/icons/chef-hat';
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';

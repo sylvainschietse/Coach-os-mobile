@@ -7770,9 +7770,17 @@ create table if not exists public.defis (
   objectif numeric check (objectif > 0 and objectif <= 10000000),
   debut date not null,
   fin date not null,
+  -- Récompense facultative (ex. « 1 séance offerte »), pour le premier ou pour tous ceux qui atteignent l'objectif.
+  recompense text check (recompense is null or length(trim(recompense)) between 1 and 120),
+  recompense_pour text not null default 'premier' check (recompense_pour in ('premier', 'objectif')),
+  -- Le coach coche quand il a remis la récompense.
+  recompense_remise boolean not null default false,
   cree_le timestamptz not null default now(),
   constraint periode_defi check (fin >= debut and fin - debut <= 92)
 );
+alter table public.defis add column if not exists recompense text check (recompense is null or length(trim(recompense)) between 1 and 120);
+alter table public.defis add column if not exists recompense_pour text not null default 'premier' check (recompense_pour in ('premier', 'objectif'));
+alter table public.defis add column if not exists recompense_remise boolean not null default false;
 create index if not exists defis_coach_idx on public.defis (coach_id, fin desc);
 
 create table if not exists public.defis_participants (

@@ -161,6 +161,8 @@ export type GroceryItem = {
   needed: string;
   product?: Product;
   contributions: { recipe: string; amount: number; unit: string; unknown: boolean }[];
+  /** Quantités du même produit qu'on ne peut pas convertir dans l'unité d'achat. */
+  autres?: { quantity: number; unit: string }[];
 };
 const precise = (q: number, u: string) => Math.round(q * 10) / 10 + ' ' + u;
 function purchaseText(item: GroceryItem, override?: number) {
@@ -209,15 +211,45 @@ function purchaseText(item: GroceryItem, override?: number) {
     (p.drained ? ' égouttés' : p.drainedSize ? ' (dont ' + p.drainedSize + ' g égouttés)' : '')
   );
 }
+// Mesures de cuisine en millilitres, pour cumuler un même produit noté dans plusieurs unités.
+const VOLUMES: Record<string, number> = { ml: 1, 'c. à café': 5, 'c. à soupe': 15, 'tasse (240 ml)': 240 };
+// Ramène une quantité dans l'unité d'achat du produit quand c'est possible. approx : conversion indicative.
+export function versUniteAchat(q: number, unit: string, p?: Product): { q: number; unit: string; approx: boolean } | null {
+  if (!p || unit === p.unit) return { q, unit, approx: false };
+  const cible = p.unit,
+    vol = VOLUMES[unit];
+  if (cible in VOLUMES && vol) return { q: (q * vol) / VOLUMES[cible], unit: cible, approx: false };
+  if (cible === 'g') {
+    if (unit === 'pièce') return p.piece ? { q: q * p.piece, unit: cible, approx: true } : null;
+    if (vol) return { q: p.tbsp ? (q * vol * p.tbsp) / 15 : q * vol, unit: cible, approx: true };
+  }
+  if (cible === 'ml' && unit === 'g') return { q: p.tbsp ? (q * 15) / p.tbsp : q, unit: cible, approx: true };
+  if (cible === 'pièce' && unit === 'g' && p.piece) return { q: q / p.piece, unit: cible, approx: true };
+  return null;
+}
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'").trim();
+// « feuilles de laurier » et « feuille de laurier » sont le même produit.
+const cleProduit = (foodKey: string) =>
+  foodKey.startsWith('other:')
+    ? 'other:' +
+      foodKey
+        .slice(6)
+        .split(' ')
+        .map((w) => (w.length > 3 ? w.replace(/(s|x)$/, '') : w))
+        .join(' ')
+    : foodKey;
 export function buildGrocery(entries: { variant: Variant; portions: number; recipe: string }[], formats: Record<string, number> = {}): GroceryItem[] {
   const map = new Map<string, GroceryItem>();
   for (const entry of entries)
     for (const i of entry.variant.ingredients) {
       if (i.optional) continue;
-      const q = i.amount === null || i.amount === undefined ? null : i.amount * entry.portions,
+      const brut = i.amount === null || i.amount === undefined ? null : i.amount * entry.portions,
         originalUnit = i.amountUnit || i.unit,
-        u = originalUnit === 'boîte' ? products[i.foodKey]?.unit || 'g' : originalUnit,
-        key = i.foodKey + '|' + u;
+        product = products[i.foodKey],
+        conversion = brut !== null && originalUnit !== 'boîte' ? versUniteAchat(brut, originalUnit, product) : null,
+        q = conversion ? conversion.q : brut,
+        u = originalUnit === 'boîte' ? product?.unit || 'g' : brut === null && product ? product.unit : conversion ? conversion.unit : originalUnit,
+        key = cleProduit(i.foodKey) + '|' + u;
       let item = map.get(key);
       if (!item) {
         item = {
@@ -231,7 +263,7 @@ export function buildGrocery(entries: { variant: Variant; portions: number; reci
           approx: false,
           purchase: '',
           needed: '',
-          product: products[i.foodKey],
+          product,
           contributions: [],
         };
         map.set(key, item);
@@ -240,8 +272,8 @@ export function buildGrocery(entries: { variant: Variant; portions: number; reci
       else if (originalUnit === 'boîte') item.packageQuantity += q;
       else if (item.product?.drainedSize && i.purchaseBasis === 'poids égoutté') item.drainedQuantity += q;
       else item.quantity += q;
-      item.approx ||= i.amountApprox;
-      item.contributions.push({ recipe: entry.recipe, amount: q || 0, unit: originalUnit, unknown: q === null });
+      item.approx ||= i.amountApprox || !!conversion?.approx;
+      item.contributions.push({ recipe: entry.recipe, amount: brut || 0, unit: originalUnit, unknown: brut === null });
     }
   // Unknown garnish amounts join the known amount for the same actual product.
   for (const [key, item] of [...map])
@@ -253,6 +285,29 @@ export function buildGrocery(entries: { variant: Variant; portions: number; reci
         map.delete(key);
       }
     }
+  // Une seule ligne par produit : même nom, même unité, on additionne ; sinon le reste s'ajoute à la ligne.
+  const nom = (x: GroceryItem) => cleProduit('other:' + norm(x.label));
+  const lignes = new Map<string, GroceryItem>();
+  for (const item of [...map.values()].sort((x, y) => Number(y.unit === y.product?.unit) - Number(x.unit === x.product?.unit))) {
+    const principal = lignes.get(nom(item));
+    if (!principal) {
+      lignes.set(nom(item), item);
+      continue;
+    }
+    map.delete(item.key);
+    principal.contributions.push(...item.contributions);
+    principal.unknown ||= item.unknown;
+    principal.approx ||= item.approx;
+    if (principal.unit === item.unit) {
+      principal.quantity += item.quantity;
+      principal.drainedQuantity += item.drainedQuantity;
+      principal.packageQuantity += item.packageQuantity;
+    } else if (item.quantity) {
+      const autre = (principal.autres ||= []).find((x) => x.unit === item.unit);
+      if (autre) autre.quantity += item.quantity;
+      else principal.autres!.push({ quantity: item.quantity, unit: item.unit });
+    }
+  }
   return [...map.values()]
     .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
     .map((item) => {
@@ -270,6 +325,7 @@ export function buildGrocery(entries: { variant: Variant; portions: number; reci
           (item.drainedQuantity
             ? (item.quantity ? precise(item.quantity, item.unit) + ' net + ' : '') + precise(item.drainedQuantity, item.unit) + ' égouttés'
             : precise(item.quantity, item.unit) + (item.product?.drainedSize ? ' net' : '')) +
+          (item.autres || []).map((x) => ' + ' + precise(x.quantity, x.unit)).join('') +
           (item.packageQuantity ? ' + ' + Math.round(item.packageQuantity * 100) / 100 + ' boîte(s), format de la recette non précisé' : '') +
           (item.unknown ? ' + un dosage libre' : '') +
           (item.product?.dryFactor && item.product.dryFactor > 1

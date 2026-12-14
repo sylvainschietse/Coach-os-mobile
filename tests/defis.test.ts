@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classer, erreursDefi, etatDefi, formaterScore, messageParticipant, modelesDefi, scoreLocal, texteEtat } from '@/domain/defis';
+import { classer, erreursDefi, etatDefi, formaterScore, gagnants, messageParticipant, modelesDefi, scoreLocal, texteEtat, texteRecompense } from '@/domain/defis';
 
 const d = { titre: 'Pas', mesure: 'pas' as const, objectif: 20000, debut: '2026-12-14', fin: '2026-12-20' };
 
@@ -66,5 +66,23 @@ describe('défis entre clients', () => {
     expect(formaterScore(1, 'seances')).toBe('1 séance');
     expect(formaterScore(12, 'jours_actifs')).toBe('12 jours');
     expect(formaterScore(27.46, 'eau')).toBe('27,5 L');
+  });
+
+  it('récompense : le premier (ex aequo compris) ou chaque objectif atteint', () => {
+    const rangs = classer(
+      [
+        { clientId: 'a', nom: 'Léa M.', score: 25000, moi: false },
+        { clientId: 'b', nom: 'Tom R.', score: 25000, moi: false },
+        { clientId: 'c', nom: 'Zoé B.', score: 21000, moi: true },
+        { clientId: 'd', nom: 'Max P.', score: 9000, moi: false },
+      ],
+      20000,
+    );
+    const r = { ...d, recompense: '1 séance offerte' };
+    expect(gagnants(r, rangs).map((g) => g.clientId)).toEqual(['a', 'b']);
+    expect(gagnants({ ...r, recompensePour: 'objectif' }, rangs).map((g) => g.clientId)).toEqual(['a', 'b', 'c']);
+    expect(gagnants({ ...d }, rangs)).toEqual([]);
+    expect(texteRecompense(r)).toBe('À gagner : 1 séance offerte (pour le premier)');
+    expect(erreursDefi({ ...r, objectif: null, recompensePour: 'objectif' }, 2)).toContain('Pour récompenser l’objectif atteint, fixe un objectif.');
   });
 });
