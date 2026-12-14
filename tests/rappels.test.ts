@@ -103,3 +103,37 @@ describe('cloche du client : à faire aujourd’hui', () => {
     expect(rappelsAFaire(PREFERENCES_PAR_DEFAUT, { ...base, seances: [{ id: 's1', titre: 'Haut du corps', datePrevue: '2026-11-03' }] })).toEqual([]);
   });
 });
+
+describe('rappels quotidiens : boire de l’eau et penser à manger', () => {
+  it('lit les heures écrites librement, triées et sans doublon', async () => {
+    const { lireHeures, texteHeures } = await import('../src/domain/rappels');
+    expect(lireHeures('15h, 10:00 ; 12h30 10')).toEqual(['10:00', '12:30', '15:00']);
+    expect(lireHeures('')).toEqual([]);
+    expect(lireHeures('25:00')).toBeNull();
+    expect(lireHeures('midi')).toBeNull();
+    expect(texteHeures(['08:00', '16:30'])).toBe('8 h, 16 h 30');
+  });
+
+  it('désactivés par défaut ; une fois choisis, un rappel par heure avec le bon mot selon le moment', async () => {
+    const { PREFERENCES_PAR_DEFAUT, rappelsQuotidiens } = await import('../src/domain/rappels');
+    expect(rappelsQuotidiens(PREFERENCES_PAR_DEFAUT)).toEqual([]);
+    const r = rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, manger: true });
+    expect(r.map((x) => [x.genre, x.heure, x.minute])).toEqual([
+      ['manger', 8, 0],
+      ['eau', 11, 0],
+      ['eau', 15, 30],
+      ['manger', 16, 30],
+    ]);
+    expect(r.filter((x) => x.genre === 'manger').map((x) => x.titre)).toEqual(['Pense à ton petit déjeuner', 'Pense à ta collation']);
+    expect(new Set(r.map((x) => x.id)).size).toBe(r.length);
+  });
+
+  it('ignore une heure illisible, rien avant 7 h ni après 20 h, 4 rappels par jour au plus', async () => {
+    const { PREFERENCES_PAR_DEFAUT, rappelsQuotidiens } = await import('../src/domain/rappels');
+    const heures = Array.from({ length: 18 }, (_, i) => `${String(5 + i).padStart(2, '0')}:00`);
+    const r = rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['xx', ...heures], manger: true, heuresManger: ['21:30'] });
+    expect(r.map((x) => x.heure)).toEqual([7, 8, 9, 10]);
+    expect(rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['06:30', '20:30'] })).toEqual([]);
+    expect(rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['20:00'] })).toHaveLength(1);
+  });
+});
