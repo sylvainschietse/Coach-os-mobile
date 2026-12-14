@@ -118,20 +118,22 @@ describe('rappels quotidiens : boire de l’eau et penser à manger', () => {
     const { PREFERENCES_PAR_DEFAUT, rappelsQuotidiens } = await import('../src/domain/rappels');
     expect(rappelsQuotidiens(PREFERENCES_PAR_DEFAUT)).toEqual([]);
     const r = rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, manger: true });
-    expect(r.filter((x) => x.genre === 'eau').map((x) => [x.heure, x.minute])).toEqual([
-      [10, 0],
-      [12, 30],
-      [15, 0],
-      [17, 30],
+    expect(r.map((x) => [x.genre, x.heure, x.minute])).toEqual([
+      ['manger', 8, 0],
+      ['eau', 11, 0],
+      ['eau', 15, 30],
+      ['manger', 16, 30],
     ]);
-    const manger = r.filter((x) => x.genre === 'manger');
-    expect(manger.map((x) => x.titre)).toEqual(['Pense à ton petit déjeuner', 'Pense à ta collation']);
+    expect(r.filter((x) => x.genre === 'manger').map((x) => x.titre)).toEqual(['Pense à ton petit déjeuner', 'Pense à ta collation']);
     expect(new Set(r.map((x) => x.id)).size).toBe(r.length);
   });
 
-  it('ignore une heure illisible et plafonne à 8 heures', async () => {
+  it('ignore une heure illisible, rien avant 7 h ni après 20 h, 4 rappels par jour au plus', async () => {
     const { PREFERENCES_PAR_DEFAUT, rappelsQuotidiens } = await import('../src/domain/rappels');
-    const heures = Array.from({ length: 12 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`);
-    expect(rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['xx', ...heures] })).toHaveLength(8);
+    const heures = Array.from({ length: 18 }, (_, i) => `${String(5 + i).padStart(2, '0')}:00`);
+    const r = rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['xx', ...heures], manger: true, heuresManger: ['21:30'] });
+    expect(r.map((x) => x.heure)).toEqual([7, 8, 9, 10]);
+    expect(rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['06:30', '20:30'] })).toEqual([]);
+    expect(rappelsQuotidiens({ ...PREFERENCES_PAR_DEFAUT, eau: true, heuresEau: ['20:00'] })).toHaveLength(1);
   });
 });

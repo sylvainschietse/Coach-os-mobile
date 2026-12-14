@@ -34,13 +34,17 @@ export const PREFERENCES_PAR_DEFAUT: PreferencesRappels = {
   heureDejeuner: '14:00',
   heureDiner: '21:00',
   eau: false,
-  heuresEau: ['10:00', '12:30', '15:00', '17:30'],
+  heuresEau: ['11:00', '15:30'],
   manger: false,
   heuresManger: ['08:00', '16:30'],
 };
 
-/** Au plus 8 heures par rappel quotidien : assez pour s'hydrater, sans saturer le téléphone. */
-export const MAX_HEURES_QUOTIDIENNES = 8;
+/** Au plus 4 rappels par jour, eau et repas compris : un coup de pouce, pas du harcèlement. */
+export const MAX_RAPPELS_PAR_JOUR = 4;
+/** Jamais avant 7 h ni après 20 h : pas de rappel tôt le matin ni le soir. */
+export const PREMIERE_HEURE = '07:00';
+export const DERNIERE_HEURE = '20:00';
+export const heureAutorisee = (t: string) => t >= PREMIERE_HEURE && t <= DERNIERE_HEURE;
 
 /** « 10h, 12:30 ; 15 » → ['10:00', '12:30', '15:00'], triées, sans doublon. `null` si une heure est illisible. */
 export function lireHeures(texte: string): string[] | null {
@@ -90,7 +94,7 @@ function motManger(h: number): { titre: string; corps: string } {
 /** Rappels « bois de l'eau » et « pense à manger », répétés chaque jour aux heures choisies. */
 export function rappelsQuotidiens(prefs: PreferencesRappels): RappelQuotidien[] {
   const sortie: RappelQuotidien[] = [];
-  const heures = (liste: string[] | undefined) => (liste ?? []).filter(heureValide).slice(0, MAX_HEURES_QUOTIDIENNES);
+  const heures = (liste: string[] | undefined) => (liste ?? []).filter((t) => heureValide(t) && heureAutorisee(t));
   if (prefs.eau)
     heures(prefs.heuresEau).forEach((t, i) => {
       const [h, m] = t.split(':').map(Number);
@@ -101,7 +105,8 @@ export function rappelsQuotidiens(prefs: PreferencesRappels): RappelQuotidien[] 
       const [h, m] = t.split(':').map(Number);
       sortie.push({ id: `manger-${t}`, genre: 'manger', heure: h, minute: m, ...motManger(h), url: '/client?onglet=nutrition' });
     });
-  return sortie;
+  // Les premiers de la journée d'abord, jusqu'au plafond.
+  return sortie.sort((a, b) => a.heure * 60 + a.minute - (b.heure * 60 + b.minute)).slice(0, MAX_RAPPELS_PAR_JOUR);
 }
 
 export type GenreRappel = 'seance' | 'rdv' | 'repas' | 'motivation' | 'bilan';

@@ -18,7 +18,8 @@ import type { Entry } from '@/domain/nutrition/personnel';
 import {
   heureValide,
   lireHeures,
-  MAX_HEURES_QUOTIDIENNES,
+  MAX_RAPPELS_PAR_JOUR,
+  heureAutorisee,
   planifierRappels,
   rappelsAFaire,
   rappelsQuotidiens,
@@ -160,8 +161,9 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
     const heuresEau = texteEau === undefined ? valeur.heuresEau : lireHeures(texteEau);
     const heuresManger = texteManger === undefined ? valeur.heuresManger : lireHeures(texteManger);
     if (!heuresEau || !heuresManger) return setErreur('Heure illisible : sépare les heures par des virgules, comme 10:00, 15:30.');
-    if (heuresEau.length > MAX_HEURES_QUOTIDIENNES || heuresManger.length > MAX_HEURES_QUOTIDIENNES)
-      return setErreur(`${MAX_HEURES_QUOTIDIENNES} heures au plus par rappel.`);
+    if ([...heuresEau, ...heuresManger].some((t) => !heureAutorisee(t))) return setErreur('Choisis des heures entre 7 h et 20 h.');
+    if ((valeur.eau ? heuresEau.length : 0) + (valeur.manger ? heuresManger.length : 0) > MAX_RAPPELS_PAR_JOUR)
+      return setErreur(`${MAX_RAPPELS_PAR_JOUR} rappels par jour au plus, eau et repas compris.`);
     if ((valeur.eau && !heuresEau.length) || (valeur.manger && !heuresManger.length)) return setErreur('Indique au moins une heure.');
     const aEnregistrer = { ...valeur, heuresEau, heuresManger };
     setP(aEnregistrer);
@@ -226,7 +228,7 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
               setTexteEau(t);
               setEtat('repos');
             }}
-            placeholder="10:00, 12:30, 15:00, 17:30"
+            placeholder="11:00, 15:30"
           />
         )}
         <View style={{ gap: 2 }}>
@@ -245,6 +247,11 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
             }}
             placeholder="08:00, 16:30"
           />
+        )}
+        {(valeur.eau || valeur.manger) && (
+          <Texte doux style={{ fontSize: 13 }}>
+            {MAX_RAPPELS_PAR_JOUR} rappels par jour au plus, eau et repas compris, entre 7 h et 20 h : rien tôt le matin ni le soir.
+          </Texte>
         )}
         {!!erreur && <Texte style={{ fontSize: 14, color: couleurs.rouge }}>{erreur}</Texte>}
         <Bouton libelle="Enregistrer" onPress={enregistrer} chargement={etat === 'envoi'} />
