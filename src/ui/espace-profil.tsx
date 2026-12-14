@@ -16,6 +16,7 @@ import { AlertesTelephone } from './notifications/alertes';
 import { MonProfilCoach } from './profil-coach';
 import { MesQuestionnairesAuto } from './questionnaires/questionnaires-auto';
 import { couleurs, espace, polices } from './theme';
+import { VersionAppli } from './version-appli';
 
 export type SectionProfil = 'infos' | 'facturation' | 'offres' | 'agenda' | 'notifications' | 'relances' | 'newsletters' | 'questionnaires';
 export const SECTIONS_PROFIL: OngletDef<SectionProfil>[] = [
@@ -130,6 +131,7 @@ export function EspaceProfil({
           <Text style={[styles.titre, { color: couleurs.rouge }]}>Se déconnecter</Text>
         </Pressable>
       </View>
+      <VersionAppli />
     </View>
   );
 }

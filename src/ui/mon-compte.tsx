@@ -34,6 +34,7 @@ import { MesDocuments } from './mes-documents';
 import { MesFactures } from './factures';
 import { CarteOffre } from './offres/carte-offre';
 import { PhotoCoach } from './profil-coach';
+import { VersionAppli } from './version-appli';
 import { arrondi, couleurs, espace, polices } from './theme';
 
 function Ligne({ libelle, valeur }: { libelle: string; valeur?: string }) {
@@ -361,6 +362,7 @@ export function MonCompte({
       {!apercu && <Bouton variante="discret" libelle="Mes données et confidentialité" onPress={() => demanderSortie(() => router.push('/client/donnees'))} />}
       {abo.erreur && <Texte style={{ fontSize: 14, color: couleurs.rouge }}>{abo.erreur}</Texte>}
       {!apercu && onDeconnecter && <Bouton variante="secondaire" libelle="Se déconnecter" onPress={() => demanderSortie(onDeconnecter)} />}
+      {!apercu && <VersionAppli />}
     </>
   );
 }
