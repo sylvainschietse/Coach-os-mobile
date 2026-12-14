@@ -43,7 +43,7 @@ import {
   type Slot,
   type Swap,
 } from '@/domain/nutrition/recettes';
-import { cocheesValides, lireCochees, texteListeCourses } from '@/domain/nutrition/courses';
+import { cocheesValides, estPlacard, lireCochees, separerPlacard, texteListeCourses } from '@/domain/nutrition/courses';
 import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
@@ -385,7 +385,7 @@ export function Planificateur({
           periode: periodeSemaine(week),
           jours: coachPlan ? joursDuPlanCoach(coachPlan) : joursDuPlan(plan, week),
           objectif: targetN ? { kcal: targetN.kcal, proteines: targetN.protein, glucides: targetN.carbs, lipides: targetN.fat } : null,
-          courses: grocery(semaineCourses, formats).map((c) => ({ libelle: c.label, achat: c.purchase })),
+          courses: grocery(semaineCourses, formats).map((c) => ({ libelle: c.label, achat: c.purchase, placard: estPlacard(c) })),
           horsCatalogue: duCoach?.horsCatalogue ?? [],
           auteur: coachPlan ? 'coach' : 'client',
         },
@@ -1013,6 +1013,7 @@ function Courses({
   cleCochees: string;
 }) {
   const items = grocery(plan, formats);
+  const { aAcheter, placard } = separerPlacard(items);
   // Articles déjà dans le panier : gardés sur le téléphone, semaine par semaine.
   const [enregistrees, setEnregistrees] = useState<{ cle: string; liste: string[] }>({ cle: '', liste: [] });
   const [copie, setCopie] = useState(false);
@@ -1076,61 +1077,75 @@ function Courses({
           </View>
         </View>
       )}
-      <View>
-        {items.map((i, n) => (
-          <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4, opacity: pris.has(i.key) ? 0.55 : 1 }}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityLabel={`${i.label}, ${i.purchase}`}
-              {...etatA11y({ checked: pris.has(i.key) })}
-              onPress={() => basculer(i.key)}
-              style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minHeight: 32 }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 }}>
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    marginTop: 1,
-                    borderRadius: 6,
-                    borderWidth: 1.5,
-                    borderColor: pris.has(i.key) ? couleurs.rouge : couleurs.saisie,
-                    backgroundColor: pris.has(i.key) ? couleurs.rouge : couleurs.carte,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
+      {[aAcheter, placard].map((liste, bloc) => {
+        const lignes = (
+          <View>
+            {liste.map((i, n) => (
+              <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4, opacity: pris.has(i.key) ? 0.55 : 1 }}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${i.label}, ${i.purchase}`}
+                  {...etatA11y({ checked: pris.has(i.key) })}
+                  onPress={() => basculer(i.key)}
+                  style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minHeight: 32 }}
                 >
-                  {pris.has(i.key) && <Check size={14} color={couleurs.blanc} />}
-                </View>
-                <Text style={[ts.titreChamp, { flexShrink: 1 }, pris.has(i.key) && { textDecorationLine: 'line-through' }]}>{i.label}</Text>
-              </View>
-              <Text
-                style={[
-                  { maxWidth: '50%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge },
-                  pris.has(i.key) && { textDecorationLine: 'line-through' },
-                ]}
-              >
-                {i.purchase}
-              </Text>
-            </Pressable>
-            <Text style={doux}>Besoin total : {i.needed}</Text>
-            <Repliable resume={<Text style={doux}>Détail par recette et format d’achat</Text>}>
-              <View style={{ gap: 4 }}>
-                {i.contributions.map((c, j) => (
-                  <Text key={j} style={[doux, { color: couleurs.texte }]}>
-                    {c.recipe} : {c.unknown ? 'dosage libre' : round(c.amount) + ' ' + c.unit}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 }}>
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        marginTop: 1,
+                        borderRadius: 6,
+                        borderWidth: 1.5,
+                        borderColor: pris.has(i.key) ? couleurs.rouge : couleurs.saisie,
+                        backgroundColor: pris.has(i.key) ? couleurs.rouge : couleurs.carte,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {pris.has(i.key) && <Check size={14} color={couleurs.blanc} />}
+                    </View>
+                    <Text style={[ts.titreChamp, { flexShrink: 1 }, pris.has(i.key) && { textDecorationLine: 'line-through' }]}>{i.label}</Text>
+                  </View>
+                  <Text
+                    style={[
+                      { maxWidth: '50%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge },
+                      pris.has(i.key) && { textDecorationLine: 'line-through' },
+                    ]}
+                  >
+                    {i.purchase}
                   </Text>
-                ))}
-                {!!i.product?.size && i.product.unit === i.unit && i.product.pack !== 'pièce' &&
-                  champ(`Format réel du conditionnement (${i.unit})`, i.key, i.product.size, (v) => v > 0 && v <= 10000)}
-                {!!i.product?.drainedSize && champ('Poids égoutté réel de la boîte (g)', i.key + ':drained', i.product.drainedSize, (v) => v > 0)}
-                {!!i.product?.dryFactor && i.product.dryFactor > 1 &&
-                  champ('Multiplicateur de poids après réhydratation (selon l’emballage)', i.key + ':ratio', i.product.dryFactor, (v) => v >= 1 && v <= 10)}
+                </Pressable>
+                <Text style={doux}>Besoin total : {i.needed}</Text>
+                <Repliable resume={<Text style={doux}>Détail par recette et format d’achat</Text>}>
+                  <View style={{ gap: 4 }}>
+                    {i.contributions.map((c, j) => (
+                      <Text key={j} style={[doux, { color: couleurs.texte }]}>
+                        {c.recipe} : {c.unknown ? 'dosage libre' : round(c.amount) + ' ' + c.unit}
+                      </Text>
+                    ))}
+                    {!!i.product?.size && i.product.unit === i.unit && i.product.pack !== 'pièce' &&
+                      champ(`Format réel du conditionnement (${i.unit})`, i.key, i.product.size, (v) => v > 0 && v <= 10000)}
+                    {!!i.product?.drainedSize && champ('Poids égoutté réel de la boîte (g)', i.key + ':drained', i.product.drainedSize, (v) => v > 0)}
+                    {!!i.product?.dryFactor && i.product.dryFactor > 1 &&
+                      champ('Multiplicateur de poids après réhydratation (selon l’emballage)', i.key + ':ratio', i.product.dryFactor, (v) => v >= 1 && v <= 10)}
+                  </View>
+                </Repliable>
               </View>
-            </Repliable>
+                ))}
           </View>
-        ))}
-      </View>
+        );
+        if (!bloc) return <View key="achat">{lignes}</View>;
+        if (!liste.length) return null;
+        return (
+          <Repliable key="placard" resume={<Text style={ts.titreChamp}>{`Placard : à vérifier chez toi (${liste.length})`}</Text>}>
+            <View style={{ gap: 4 }}>
+              <Text style={doux}>Épices, huiles, sauces, sucre, farine… : ce qu’on a souvent déjà. Coche ce qui te manque.</Text>
+              {lignes}
+            </View>
+          </Repliable>
+        );
+      })}
     </Bloc>
   );
 }

@@ -1,12 +1,12 @@
 // Défis entre clients. Côté coach (Clients › Défis) : lancer un défi depuis une idée toute prête ou à la main, choisir
 // les participants, suivre les classements. Côté client (accueil) : ses défis en cours, sa place, le classement,
 // et « Quitter ce défi ». Les participants ne voient des autres que le prénom, l'initiale et le score.
-import { Check, Flag, Gift, Plus, Trash2, Trophy } from "@/ui/icones";
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { Check, Flag, Gift, Plus, Trash2, Trophy } from '@/ui/icones';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
 
-import { depot } from "@/data";
-import { defis, type DefiAvecParticipants } from "@/data/defis";
+import { depot } from '@/data';
+import { defis, type DefiAvecParticipants } from '@/data/defis';
 import {
   classer,
   erreursDefi,
@@ -23,22 +23,21 @@ import {
   type Defi,
   type MesureDefi,
   type Rang,
-} from "@/domain/defis";
-import { aujourdhuiParis } from "@/domain/entrainement";
-import { useCharger } from "@/lib/useCharger";
+} from '@/domain/defis';
+import { aujourdhuiParis } from '@/domain/entrainement';
+import { useCharger } from '@/lib/useCharger';
 
-import { Selecteur } from "./coque";
-import { Puce, Puces } from "./composants";
-import { CaseACocher, Repliable, Saisie } from "./crm/dossier";
-import { Action, Confirmation, Etat, ts } from "./entrainement/commun";
-import { Bloc, doux } from "./nutrition/commun";
-import { couleurs, polices, titreSection } from "./theme";
+import { Selecteur } from './coque';
+import { Puce, Puces } from './composants';
+import { CaseACocher, Repliable, Saisie } from './crm/dossier';
+import { Action, Confirmation, Etat, ts } from './entrainement/commun';
+import { Bloc, doux } from './nutrition/commun';
+import { couleurs, polices, titreSection } from './theme';
 
-const OR = "#B7791F";
+const OR = '#B7791F';
 
 function Classement({ defi, lignes }: { defi: Defi; lignes: Rang[] }) {
-  if (!lignes.length)
-    return <Text style={doux}>Personne dans ce défi pour le moment.</Text>;
+  if (!lignes.length) return <Text style={doux}>Personne dans ce défi pour le moment.</Text>;
   return (
     <View style={{ gap: 8 }}>
       {lignes.map((l) => (
@@ -46,16 +45,16 @@ function Classement({ defi, lignes }: { defi: Defi; lignes: Rang[] }) {
           key={l.clientId}
           style={{ gap: 4 }}
           accessible
-          accessibilityLabel={`${ordinal(l.rang)} : ${l.nom}, ${formaterScore(l.score, defi.mesure)}${l.atteint ? ", objectif atteint" : ""}`}
+          accessibilityLabel={`${ordinal(l.rang)} : ${l.nom}, ${formaterScore(l.score, defi.mesure)}${l.atteint ? ', objectif atteint' : ''}`}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text
               style={{
                 width: 28,
                 fontFamily: polices.texteGras,
                 fontSize: 16,
                 color: l.rang <= 3 ? OR : couleurs.texteDoux,
-                textAlign: "center",
+                textAlign: 'center',
               }}
             >
               {l.rang}
@@ -71,7 +70,7 @@ function Classement({ defi, lignes }: { defi: Defi; lignes: Rang[] }) {
               numberOfLines={1}
             >
               {l.nom}
-              {l.moi ? " (toi)" : ""}
+              {l.moi ? ' (toi)' : ''}
             </Text>
             {l.atteint && <Trophy size={16} color={OR} />}
             <Text
@@ -91,7 +90,7 @@ function Classement({ defi, lignes }: { defi: Defi; lignes: Rang[] }) {
                 height: 6,
                 borderRadius: 3,
                 backgroundColor: couleurs.discret,
-                overflow: "hidden",
+                overflow: 'hidden',
               }}
             >
               <View
@@ -111,7 +110,7 @@ function Classement({ defi, lignes }: { defi: Defi; lignes: Rang[] }) {
 
 function LigneRecompense({ texte, fort }: { texte: string; fort?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Gift size={16} color={OR} />
       <Text
         style={[
@@ -131,48 +130,31 @@ function LigneRecompense({ texte, fort }: { texte: string; fort?: boolean }) {
 
 function enteteDefi(d: Defi, aujourdhui: string) {
   const m = MESURES_DEFI.find((x) => x.cle === d.mesure)!;
-  return `${m.libelle}${d.objectif ? ` · objectif ${formaterScore(d.objectif, d.mesure)}` : ""} · ${texteEtat(etatDefi(d, aujourdhui))}`;
+  return `${m.libelle}${d.objectif ? ` · objectif ${formaterScore(d.objectif, d.mesure)}` : ''} · ${texteEtat(etatDefi(d, aujourdhui))}`;
 }
 
 // ———————————— Client ————————————
 
-function DefiClient({
-  defi,
-  clientId,
-  onQuitte,
-}: {
-  defi: Defi;
-  clientId: string;
-  onQuitte: () => void;
-}) {
-  const { donnee, erreur, recharger } = useCharger(
-    () => defis.classement(defi.id, clientId),
-    `defi-classement-${defi.id}-${clientId}`,
-  );
+function DefiClient({ defi, clientId, onQuitte }: { defi: Defi; clientId: string; onQuitte: () => void }) {
+  const { donnee, erreur, recharger } = useCharger(() => defis.classement(defi.id, clientId), `defi-classement-${defi.id}-${clientId}`);
   const [quitter, setQuitter] = useState(false);
   const aujourdhui = aujourdhuiParis();
   const lignes = donnee ? classer(donnee, defi.objectif) : [];
   const moi = lignes.find((l) => l.moi);
   return (
     <Bloc style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Flag size={18} color={couleurs.rouge} />
         <Text style={[ts.titre, { flex: 1 }]}>{defi.titre}</Text>
       </View>
       <Text style={doux}>{enteteDefi(defi, aujourdhui)}</Text>
       {defi.recompense && <LigneRecompense texte={texteRecompense(defi)} />}
       {erreur && <Etat erreur={erreur} />}
-      {moi &&
-        gagnants(defi, lignes).some((g) => g.moi) &&
-        (defi.recompensePour === "objectif" ||
-          etatDefi(defi, aujourdhui).etat === "termine") && (
-          <LigneRecompense
-            fort
-            texte={`Tu gagnes : ${defi.recompense}${defi.recompenseRemise ? " (remise par ton coach)" : ". Ton coach va te la remettre."}`}
-          />
-        )}
+      {moi && gagnants(defi, lignes).some((g) => g.moi) && (defi.recompensePour === 'objectif' || etatDefi(defi, aujourdhui).etat === 'termine') && (
+        <LigneRecompense fort texte={`Tu gagnes : ${defi.recompense}${defi.recompenseRemise ? ' (remise par ton coach)' : '. Ton coach va te la remettre.'}`} />
+      )}
       {moi && (
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
           <Text
             style={{
               fontFamily: polices.texteGras,
@@ -183,25 +165,16 @@ function DefiClient({
             {ordinal(moi.rang)}
           </Text>
           <Text style={[ts.texte, { flexShrink: 1 }]}>
-            {formaterScore(moi.score, defi.mesure)} ·{" "}
-            {messageParticipant(moi, lignes.length, etatDefi(defi, aujourdhui))}
+            {formaterScore(moi.score, defi.mesure)} · {messageParticipant(moi, lignes.length, etatDefi(defi, aujourdhui))}
           </Text>
         </View>
       )}
       <Repliable resume="Voir le classement">
         <View style={{ gap: 12 }}>
           <Classement defi={defi} lignes={lignes} />
-          <Text style={doux}>
-            Les autres participants voient ton prénom, l’initiale de ton nom et
-            ton score, rien d’autre.
-          </Text>
-          <View style={{ alignSelf: "flex-start" }}>
-            <Action
-              petit
-              variante="fantome"
-              libelle="Quitter ce défi"
-              onPress={() => setQuitter(true)}
-            />
+          <Text style={doux}>Les autres participants voient ton prénom, l’initiale de ton nom et ton score, rien d’autre.</Text>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Action petit variante="fantome" libelle="Quitter ce défi" onPress={() => setQuitter(true)} />
           </View>
         </View>
       </Repliable>
@@ -225,29 +198,17 @@ function DefiClient({
 
 /** Accueil du client : ses défis en cours ou à venir (rien s'il n'en a pas). */
 export function MesDefis({ clientId }: { clientId: string }) {
-  const { donnee, recharger } = useCharger(
-    () => defis.defisDuClient(clientId),
-    `mes-defis-${clientId}`,
-  );
+  const { donnee, recharger } = useCharger(() => defis.defisDuClient(clientId), `mes-defis-${clientId}`);
   const aujourdhui = aujourdhuiParis();
-  const actifs = (donnee ?? []).filter(
-    (d) =>
-      etatDefi(d, aujourdhui).etat !== "termine" ||
-      d.fin >= decalerJours(aujourdhui, -3),
-  );
+  const actifs = (donnee ?? []).filter((d) => etatDefi(d, aujourdhui).etat !== 'termine' || d.fin >= decalerJours(aujourdhui, -3));
   if (!actifs.length) return null;
   return (
     <View style={{ gap: 12 }}>
       <Text accessibilityRole="header" style={[titreSection, { marginTop: 8 }]}>
-        {actifs.length > 1 ? "Mes défis" : "Mon défi"}
+        {actifs.length > 1 ? 'Mes défis' : 'Mon défi'}
       </Text>
       {actifs.map((d) => (
-        <DefiClient
-          key={d.id}
-          defi={d}
-          clientId={clientId}
-          onQuitte={recharger}
-        />
+        <DefiClient key={d.id} defi={d} clientId={clientId} onQuitte={recharger} />
       ))}
     </View>
   );
@@ -261,97 +222,76 @@ const decalerJours = (s: string, n: number) => {
 
 // ———————————— Coach ————————————
 
-function DefiCoach({
-  defi,
-  noms,
-  onSupprime,
-}: {
-  defi: DefiAvecParticipants;
-  noms: Record<string, string>;
-  onSupprime: () => void;
-}) {
+function DefiCoach({ defi, noms, onSupprime }: { defi: DefiAvecParticipants; noms: Record<string, string>; onSupprime: () => void }) {
   const [remise, setRemise] = useState(!!defi.recompenseRemise);
-  const { donnee, erreur } = useCharger(
-    () => defis.classement(defi.id),
-    `defi-classement-coach-${defi.id}-${defi.participants.length}`,
-  );
+  const { donnee, erreur } = useCharger(() => defis.classement(defi.id), `defi-classement-coach-${defi.id}-${defi.participants.length}`);
   const [supprimer, setSupprimer] = useState(false);
   const lignes = donnee ? classer(donnee, defi.objectif) : [];
   return (
     <Bloc style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Flag size={18} color={couleurs.rouge} />
         <Text style={[ts.titre, { flex: 1 }]}>{defi.titre}</Text>
-        <Action
-          petit
-          variante="fantome"
-          icone={Trash2}
-          nom={`Supprimer le défi ${defi.titre}`}
-          onPress={() => setSupprimer(true)}
-        />
+        <Action petit variante="fantome" icone={Trash2} nom={`Supprimer le défi ${defi.titre}`} onPress={() => setSupprimer(true)} />
       </View>
       <Text style={doux}>
-        {enteteDefi(defi, aujourdhuiParis())} · du{" "}
-        {new Date(`${defi.debut}T12:00:00Z`).toLocaleDateString("fr-FR", {
-          day: "numeric",
-          month: "short",
-        })}{" "}
-        au{" "}
-        {new Date(`${defi.fin}T12:00:00Z`).toLocaleDateString("fr-FR", {
-          day: "numeric",
-          month: "short",
-        })}{" "}
+        {enteteDefi(defi, aujourdhuiParis())} · du{' '}
+        {new Date(`${defi.debut}T12:00:00Z`).toLocaleDateString('fr-FR', {
+          day: 'numeric',
+          month: 'short',
+        })}{' '}
+        au{' '}
+        {new Date(`${defi.fin}T12:00:00Z`).toLocaleDateString('fr-FR', {
+          day: 'numeric',
+          month: 'short',
+        })}{' '}
         · {defi.participants.length} participants
       </Text>
       {defi.recompense && <LigneRecompense texte={texteRecompense(defi)} />}
       {erreur && <Etat erreur={erreur} />}
       <Classement defi={defi} lignes={lignes} />
-      {defi.recompense &&
-        etatDefi(defi, aujourdhuiParis()).etat === "termine" &&
-        donnee && (
-          <View
-            style={{
-              gap: 8,
-              padding: 12,
-              borderRadius: 12,
-              backgroundColor: "#FDF6E7",
-            }}
-          >
-            <LigneRecompense
-              fort
-              texte={
-                gagnants(defi, lignes).length
-                  ? `${defi.recompense} pour ${gagnants(defi, lignes)
-                      .map((g) => g.nom)
-                      .join(", ")}`
-                  : `Personne ne remporte « ${defi.recompense} » cette fois.`
-              }
-            />
-            {gagnants(defi, lignes).length > 0 && (
-              <View style={{ alignSelf: "flex-start" }}>
-                <Action
-                  petit
-                  variante={remise ? "fantome" : "contour"}
-                  icone={Check}
-                  libelle={
-                    remise ? "Récompense remise" : "Marquer comme remise"
-                  }
-                  onPress={async () => {
-                    await defis.marquerRecompenseRemise(defi.id, !remise);
-                    setRemise(!remise);
-                  }}
-                />
-              </View>
-            )}
-          </View>
-        )}
+      {defi.recompense && etatDefi(defi, aujourdhuiParis()).etat === 'termine' && donnee && (
+        <View
+          style={{
+            gap: 8,
+            padding: 12,
+            borderRadius: 12,
+            backgroundColor: '#FDF6E7',
+          }}
+        >
+          <LigneRecompense
+            fort
+            texte={
+              gagnants(defi, lignes).length
+                ? `${defi.recompense} pour ${gagnants(defi, lignes)
+                    .map((g) => g.nom)
+                    .join(', ')}`
+                : `Personne ne remporte « ${defi.recompense} » cette fois.`
+            }
+          />
+          {gagnants(defi, lignes).length > 0 && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Action
+                petit
+                variante={remise ? 'fantome' : 'contour'}
+                icone={Check}
+                libelle={remise ? 'Récompense remise' : 'Marquer comme remise'}
+                onPress={async () => {
+                  await defis.marquerRecompenseRemise(defi.id, !remise);
+                  setRemise(!remise);
+                }}
+              />
+            </View>
+          )}
+        </View>
+      )}
       {lignes.length < defi.participants.length && (
         <Text style={doux}>
-          Sorti du défi :{" "}
+          Sorti du défi :{' '}
           {defi.participants
             .filter((p) => !lignes.some((l) => l.clientId === p))
-            .map((p) => noms[p] ?? "un client")
-            .join(", ")}
+            .map((p) => noms[p] ?? 'un client')
+            .join(', ')}
           .
         </Text>
       )}
@@ -380,7 +320,7 @@ type Brouillon = {
   fin: string;
   participants: string[];
   recompense: string;
-  recompensePour: "premier" | "objectif";
+  recompensePour: 'premier' | 'objectif';
 };
 
 function NouveauDefi({
@@ -403,15 +343,13 @@ function NouveauDefi({
     debut: idees[0].debut,
     fin: idees[0].fin,
     participants: [],
-    recompense: "",
-    recompensePour: "premier",
+    recompense: '',
+    recompensePour: 'premier',
   });
   const [erreurs, setErreurs] = useState<string[]>([]);
   const [envoi, setEnvoi] = useState(false);
   const maj = (x: Partial<Brouillon>) => setB((avant) => ({ ...avant, ...x }));
-  const objectif = b.objectif.trim()
-    ? Number(b.objectif.replace(",", "."))
-    : null;
+  const objectif = b.objectif.trim() ? Number(b.objectif.replace(',', '.')) : null;
 
   const lancer = async () => {
     const d = {
@@ -432,9 +370,7 @@ function NouveauDefi({
       await defis.creer(d, b.participants);
       onCree();
     } catch (x) {
-      setErreurs([
-        x instanceof Error ? x.message : "Création impossible pour le moment.",
-      ]);
+      setErreurs([x instanceof Error ? x.message : 'Création impossible pour le moment.']);
     } finally {
       setEnvoi(false);
     }
@@ -455,7 +391,7 @@ function NouveauDefi({
                 maj({
                   titre: i.titre,
                   mesure: i.mesure,
-                  objectif: i.objectif ? String(i.objectif) : "",
+                  objectif: i.objectif ? String(i.objectif) : '',
                   debut: i.debut,
                   fin: i.fin,
                 })
@@ -464,21 +400,14 @@ function NouveauDefi({
           ))}
         </Puces>
       </View>
-      <Saisie
-        libelle="Nom du défi"
-        max={80}
-        valeur={b.titre}
-        onChange={(t) => maj({ titre: t })}
-      />
+      <Saisie libelle="Nom du défi" max={80} valeur={b.titre} onChange={(t) => maj({ titre: t })} />
       <Selecteur
         libelle="Ce qui compte"
         options={MESURES_DEFI.map((m) => ({ cle: m.cle, libelle: m.libelle }))}
         valeur={b.mesure}
         onChange={(m) => maj({ mesure: m })}
       />
-      <Text style={doux}>
-        {MESURES_DEFI.find((m) => m.cle === b.mesure)!.aide}
-      </Text>
+      <Text style={doux}>{MESURES_DEFI.find((m) => m.cle === b.mesure)!.aide}</Text>
       <Saisie
         libelle={`Objectif par personne (${MESURES_DEFI.find((m) => m.cle === b.mesure)!.unite}, facultatif)`}
         type="nombre"
@@ -486,68 +415,44 @@ function NouveauDefi({
         onChange={(t) => maj({ objectif: t })}
         aide="Chacun voit s’il l’a atteint. Laisse vide pour un simple classement."
       />
-      <View style={{ flexDirection: "row", gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Saisie
-            libelle="Début"
-            placeholder="AAAA-MM-JJ"
-            valeur={b.debut}
-            onChange={(t) => maj({ debut: t })}
-          />
+          <Saisie libelle="Début" placeholder="AAAA-MM-JJ" valeur={b.debut} onChange={(t) => maj({ debut: t })} />
         </View>
         <View style={{ flex: 1 }}>
-          <Saisie
-            libelle="Fin"
-            placeholder="AAAA-MM-JJ"
-            valeur={b.fin}
-            onChange={(t) => maj({ fin: t })}
-          />
+          <Saisie libelle="Fin" placeholder="AAAA-MM-JJ" valeur={b.fin} onChange={(t) => maj({ fin: t })} />
         </View>
       </View>
       <View style={{ gap: 6 }}>
         <Text style={ts.titreChamp}>Récompense (facultatif)</Text>
         <Puces>
           {IDEES_RECOMPENSE.map((r) => (
-            <Puce
-              key={r}
-              libelle={r}
-              actif={b.recompense === r}
-              onPress={() => maj({ recompense: b.recompense === r ? "" : r })}
-            />
+            <Puce key={r} libelle={r} actif={b.recompense === r} onPress={() => maj({ recompense: b.recompense === r ? '' : r })} />
           ))}
         </Puces>
-        <Saisie
-          libelle="Ou écris la tienne"
-          max={120}
-          valeur={b.recompense}
-          onChange={(t) => maj({ recompense: t })}
-        />
+        <Saisie libelle="Ou écris la tienne" max={120} valeur={b.recompense} onChange={(t) => maj({ recompense: t })} />
         {!!b.recompense.trim() && (
           <Selecteur
             libelle="Pour qui"
             options={[
-              { cle: "premier", libelle: "Le premier" },
-              { cle: "objectif", libelle: "Objectif atteint" },
+              { cle: 'premier', libelle: 'Le premier' },
+              { cle: 'objectif', libelle: 'Objectif atteint' },
             ]}
             valeur={b.recompensePour}
-            onChange={(v) =>
-              maj({ recompensePour: v as "premier" | "objectif" })
-            }
+            onChange={(v) => maj({ recompensePour: v as 'premier' | 'objectif' })}
           />
         )}
         {!!b.recompense.trim() && (
           <Text style={doux}>
-            {b.recompensePour === "premier"
-              ? "Le premier à la fin du défi la gagne (tous les ex aequo aussi)."
-              : "Chaque participant qui atteint l’objectif la gagne."}{" "}
+            {b.recompensePour === 'premier'
+              ? 'Le premier à la fin du défi la gagne (tous les ex aequo aussi).'
+              : 'Chaque participant qui atteint l’objectif la gagne.'}{' '}
             Tu la remets toi-même, puis tu coches « remise ».
           </Text>
         )}
       </View>
       <View style={{ gap: 6 }}>
-        <Text style={ts.titreChamp}>
-          Participants ({b.participants.length})
-        </Text>
+        <Text style={ts.titreChamp}>Participants ({b.participants.length})</Text>
         {clients.map((c) => (
           <CaseACocher
             key={c.id}
@@ -555,28 +460,19 @@ function NouveauDefi({
             valeur={b.participants.includes(c.id)}
             onChange={(v) =>
               maj({
-                participants: v
-                  ? [...b.participants, c.id]
-                  : b.participants.filter((p) => p !== c.id),
+                participants: v ? [...b.participants, c.id] : b.participants.filter((p) => p !== c.id),
               })
             }
           />
         ))}
         <Text style={doux}>
-          Les participants verront le prénom, l’initiale du nom et le score des
-          autres. Préviens-les avant de les inscrire ; chacun peut quitter le
-          défi depuis son appli.
+          Les participants verront le prénom, l’initiale du nom et le score des autres. Préviens-les avant de les inscrire ; chacun peut quitter le défi depuis
+          son appli.
         </Text>
       </View>
-      {erreurs.length > 0 && <Etat erreur={erreurs.join(" ")} />}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Action
-          icone={Flag}
-          libelle="Lancer le défi"
-          chargement={envoi}
-          desactive={envoi}
-          onPress={lancer}
-        />
+      {erreurs.length > 0 && <Etat erreur={erreurs.join(' ')} />}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Action icone={Flag} libelle="Lancer le défi" chargement={envoi} desactive={envoi} onPress={lancer} />
         <Action variante="contour" libelle="Annuler" onPress={onAnnuler} />
       </View>
     </Bloc>
@@ -586,29 +482,20 @@ function NouveauDefi({
 /** Clients › Défis : les défis du coach et le bouton pour en lancer un. */
 export function DefisCoach({ coachId }: { coachId: string }) {
   const { donnee, erreur, recharger } = useCharger(async () => {
-    const [liste, clients] = await Promise.all([
-      defis.defisDuCoach(coachId),
-      depot.clientsDuCoach(coachId),
-    ]);
+    const [liste, clients] = await Promise.all([defis.defisDuCoach(coachId), depot.clientsDuCoach(coachId)]);
     return {
       liste,
       clients: clients.map((c) => ({
         id: c.id,
-        nom: `${c.prenom}${c.nom ? ` ${c.nom}` : ""}`,
+        nom: `${c.prenom}${c.nom ? ` ${c.nom}` : ''}`,
       })),
     };
   }, `defis-coach-${coachId}`);
   const [nouveau, setNouveau] = useState(false);
   const aujourdhui = aujourdhuiParis();
-  const noms = Object.fromEntries(
-    (donnee?.clients ?? []).map((c) => [c.id, c.nom]),
-  );
-  const enCours = (donnee?.liste ?? []).filter(
-    (d) => etatDefi(d, aujourdhui).etat !== "termine",
-  );
-  const termines = (donnee?.liste ?? []).filter(
-    (d) => etatDefi(d, aujourdhui).etat === "termine",
-  );
+  const noms = Object.fromEntries((donnee?.clients ?? []).map((c) => [c.id, c.nom]));
+  const enCours = (donnee?.liste ?? []).filter((d) => etatDefi(d, aujourdhui).etat !== 'termine');
+  const termines = (donnee?.liste ?? []).filter((d) => etatDefi(d, aujourdhui).etat === 'termine');
 
   return (
     <View style={{ gap: 16 }}>
@@ -617,9 +504,8 @@ export function DefisCoach({ coachId }: { coachId: string }) {
           Défis entre clients
         </Text>
         <Text style={doux}>
-          Un classement pour motiver tes clients : pas, séances, jours actifs ou
-          eau. Les scores se remplissent tout seuls avec ce qu’ils notent déjà
-          et leur montre.
+          Un classement pour motiver tes clients : pas, séances, jours actifs ou eau. Les scores se remplissent tout seuls avec ce qu’ils notent déjà et leur
+          montre.
         </Text>
       </View>
       {erreur && <Etat erreur={erreur} />}
@@ -634,31 +520,19 @@ export function DefisCoach({ coachId }: { coachId: string }) {
           }}
         />
       ) : (
-        <View style={{ alignSelf: "flex-start" }}>
-          <Action
-            icone={Plus}
-            libelle="Lancer un défi"
-            desactive={!donnee}
-            onPress={() => setNouveau(true)}
-          />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Action icone={Plus} libelle="Lancer un défi" desactive={!donnee} onPress={() => setNouveau(true)} />
         </View>
       )}
       {enCours.map((d) => (
         <DefiCoach key={d.id} defi={d} noms={noms} onSupprime={recharger} />
       ))}
-      {donnee && !donnee.liste.length && !nouveau && (
-        <Text style={doux}>Aucun défi pour l’instant.</Text>
-      )}
+      {donnee && !donnee.liste.length && !nouveau && <Text style={doux}>Aucun défi pour l’instant.</Text>}
       {termines.length > 0 && (
         <Repliable resume={`Défis terminés (${termines.length})`}>
           <View style={{ gap: 12 }}>
             {termines.map((d) => (
-              <DefiCoach
-                key={d.id}
-                defi={d}
-                noms={noms}
-                onSupprime={recharger}
-              />
+              <DefiCoach key={d.id} defi={d} noms={noms} onSupprime={recharger} />
             ))}
           </View>
         </Repliable>

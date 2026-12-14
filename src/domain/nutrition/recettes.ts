@@ -300,63 +300,113 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
       return state / 2147483647;
     },
     used = new Map<string, number>();
-  const score = (day: Meal[]) => {
-    const n = total(day);
-    return (Object.keys(n) as (keyof Nutrition)[]).reduce(
-      (s, k) => s + Math.pow((n[k] - target[k]) / Math.max(target[k], k === 'kcal' ? 100 : 15), 2) * (k === 'kcal' ? 2 : 1),
-      0,
-    );
-  };
-  const plan: Plan = [];
-  for (let d = 0; d < 7; d++) {
-    const ranked = groups.map((g) =>
-      g
-        .map((x) => ({ ...x, rank: random() + x.like * 0.4 - (used.get(x.recipeId) || 0) * 0.4 }))
-        .sort((a, b) => b.rank - a.rank)
-        .slice(0, 35),
-    );
-    let best: Meal[] = [],
-      bestScore = Infinity;
-    for (let attempt = 0; attempt < 35; attempt++) {
-      let dayMain = 0;
-      const day: Meal[] = ranked.map((g, index) => {
-        const x = g[Math.floor(random() * g.length)];
-        return {
-          recipeId: x.recipeId,
-          variantId: x.variantId,
-          portions: 1,
-          ...(x.variant.presetSwaps ? { swaps: x.variant.presetSwaps } : {}),
-          slot: (slots[index] === 'breakfast'
-            ? 'breakfast'
-            : slots[index] === 'collation'
-              ? 'snack'
-              : slots.length === 1 || dayMain++ > 0
-                ? 'dinner'
-                : 'lunch') as Slot,
-        };
-      });
-      for (let pass = 0; pass < 3; pass++)
-        for (let s = 0; s < day.length; s++) {
-          let current = score(day),
-            choice = { ...day[s] };
-          for (let q = 0.5; q <= 2.5; q += 0.125) {
-            day[s] = { ...choice, portions: q };
-            const n = score(day);
-            if (n < current) {
-              current = n;
-              choice = { ...day[s] };
-            }
-          }
-          day[s] = choice;
-        }
-      const value = score(day) + day.reduce((v, m) => v + (used.get(m.recipeId) || 0) * 0.025, 0);
-      if (value < bestScore) {
-        bestScore = value;
-        best = day.map((m) => ({ ...m }));
-      }
+  type Candidat = (typeof pool)[number];
+  // Macros d'une portion de chaque candidat (remplacements prévus compris), calculées une fois.
+  const macros1 = new Map<Candidat, number[]>();
+  const cles = ['kcal', 'protein', 'carbs', 'fat'] as const,
+    cibles = cles.map((k) => target[k]),
+    echelles = cles.map((k) => Math.max(target[k], k === 'kcal' ? 100 : 15)),
+    poids = cles.map((k) => (k === 'kcal' ? 2 : 1));
+  const macrosDe = (x: Candidat) => {
+    let m = macros1.get(x);
+    if (!m) {
+      const n = total([{ recipeId: x.recipeId, variantId: x.variantId, portions: 1, ...(x.variant.presetSwaps ? { swaps: x.variant.presetSwaps } : {}) }]);
+      macros1.set(x, (m = cles.map((k) => n[k])));
     }
-    plan.push(best);
-    for (const m of best) used.set(m.recipeId, (used.get(m.recipeId) || 0) + 1);
+    return m;
+  };
+  const ecart = (c: number[][], q: number[]) => {
+    let s = 0;
+    for (let k = 0; k < 4; k++) {
+      let n = 0;
+      for (let i = 0; i < c.length; i++) n += c[i][k] * q[i];
+      s += Math.pow((n - cibles[k]) / echelles[k], 2) * poids[k];
+    }
+    return s;
+  };
+  // Peu de recettes pour la semaine, cuisinées plusieurs fois (restes du dîner, même petit-déjeuner) :
+  // une liste de courses plus courte et moins de gaspillage, comme le batch cooking.
+  const taille: Record<string, number> = { breakfast: 2, collation: 2, plat: slots.filter((s) => s === 'plat').length >= 2 ? 5 : 4 };
+  const semaine = () => {
+    used.clear();
+    const menus = new Map<string, Candidat[]>();
+    for (const type of new Set(slots)) {
+      const choix: Candidat[] = [];
+      for (const { x } of groups[slots.indexOf(type)].map((x) => ({ x, r: random() + x.like * 0.4 })).sort((a, b) => b.r - a.r))
+        if (choix.length < taille[type] && !choix.some((c) => c.recipeId === x.recipeId)) choix.push(x);
+      menus.set(type, choix);
+    }
+    // Chaque recette au plus autant de fois qu'il faut pour couvrir la semaine, pour garder un peu de variété.
+    const plafond = (type: string) => Math.ceil((7 * slots.filter((s) => s === type).length) / menus.get(type)!.length);
+    const plan: Plan = [];
+    let valeurSemaine = 0;
+    for (let d = 0; d < 7; d++) {
+      const ranked = slots.map((type) => {
+        const menu = menus.get(type)!,
+          libres = menu.filter((x) => (used.get(x.recipeId) || 0) < plafond(type));
+        return libres.length ? libres : menu;
+      });
+      let best: Meal[] = [],
+        bestScore = Infinity,
+        bestEcart = 0;
+      for (let attempt = 0; attempt < 35; attempt++) {
+        const pris = new Set<string>();
+        // Pas deux fois la même recette le même jour.
+        const choisis = ranked.map((g) => {
+          const restants = g.filter((y) => !pris.has(y.recipeId)),
+            liste = restants.length ? restants : g,
+            x = liste[Math.floor(random() * liste.length)];
+          pris.add(x.recipeId);
+          return x;
+        });
+        const c = choisis.map(macrosDe),
+          q = choisis.map(() => 1);
+        for (let pass = 0; pass < 3; pass++)
+          for (let s = 0; s < q.length; s++) {
+            let current = ecart(c, q),
+              choix = q[s];
+            for (let v = 0.5; v <= 2.5; v += 0.125) {
+              q[s] = v;
+              const n = ecart(c, q);
+              if (n < current) {
+                current = n;
+                choix = v;
+              }
+            }
+            q[s] = choix;
+          }
+        const e = ecart(c, q),
+          value = e + choisis.reduce((v, x) => v + (used.get(x.recipeId) || 0) * 0.025, 0);
+        if (value < bestScore) {
+          bestScore = value;
+          bestEcart = e;
+          let dayMain = 0;
+          best = choisis.map((x, index) => ({
+            recipeId: x.recipeId,
+            variantId: x.variantId,
+            portions: q[index],
+            ...(x.variant.presetSwaps ? { swaps: x.variant.presetSwaps } : {}),
+            slot: (slots[index] === 'breakfast'
+              ? 'breakfast'
+              : slots[index] === 'collation'
+                ? 'snack'
+                : slots.length === 1 || dayMain++ > 0
+                  ? 'dinner'
+                  : 'lunch') as Slot,
+          }));
+        }
+      }
+      plan.push(best);
+      valeurSemaine += bestEcart;
+      for (const m of best) used.set(m.recipeId, (used.get(m.recipeId) || 0) + 1);
+    }
+    return { plan, valeur: valeurSemaine };
+  };
+  // Plusieurs jeux de recettes essayés : on garde la semaine la plus proche des objectifs.
+  let { plan, valeur } = semaine();
+  for (let essai = 1; essai < 12; essai++) {
+    const autre = semaine();
+    if (autre.valeur < valeur) ({ plan, valeur } = autre);
   }
   const gap = Math.max(...plan.map((day) => Math.abs(total(day).kcal - target.kcal) / target.kcal));
   return {

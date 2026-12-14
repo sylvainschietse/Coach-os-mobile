@@ -27,7 +27,7 @@ export interface PlanPdf {
   periode: string;
   jours: JourPdf[];
   objectif?: { kcal: number; proteines: number; glucides: number; lipides: number } | null;
-  courses: { libelle: string; achat: string }[];
+  courses: { libelle: string; achat: string; placard?: boolean }[];
   /** Recettes du plan du coach hors des 200 recettes : affichées, mais absentes de la liste de courses. */
   horsCatalogue?: string[];
   auteur: 'coach' | 'client';
@@ -60,8 +60,11 @@ export function planRepasHtml(p: PlanPdf, options: { police?: string } = {}): st
       return `<section class="jour"><h2>${echapper(j.date)}</h2><table><thead><tr><th>Repas</th><th>Recette</th><th class="n">Énergie</th><th class="n">Protéines</th></tr></thead><tbody>${repas}${j.repas.length ? totaux : ''}</tbody></table></section>`;
     })
     .join('');
+  const liste = (l: PlanPdf['courses']) => l.map((c) => `<li><span class="case"></span><b>${echapper(c.libelle)}</b> · ${echapper(c.achat)}</li>`).join('');
   const courses = p.courses.length
-    ? `<section class="courses"><h2>Liste de courses</h2><ul>${p.courses.map((c) => `<li><span class="case"></span><b>${echapper(c.libelle)}</b> · ${echapper(c.achat)}</li>`).join('')}</ul>${
+    ? `<section class="courses"><h2>Liste de courses</h2><ul>${liste(p.courses.filter((c) => !c.placard))}</ul>${
+        p.courses.some((c) => c.placard) ? `<h3>Placard : à vérifier chez toi</h3><ul>${liste(p.courses.filter((c) => c.placard))}</ul>` : ''
+      }${
         p.horsCatalogue?.length ? `<p class="doux">À ajouter selon la recette : ${p.horsCatalogue.map(echapper).join(', ')}.</p>` : ''
       }</section>`
     : '';
@@ -89,6 +92,7 @@ tr.total td { border-bottom: 0; font-weight: 600; background: #F6F7F9; }
 .ok { color: #187A42; font-size: 8.5pt; } .hors { color: #C2410C; font-size: 8.5pt; }
 .courses { break-before: page; }
 .courses h2 { color: #C3181E; font-size: 22pt; margin-bottom: 8px; }
+.courses h3 { font-size: 12pt; margin: 16px 0 6px; color: #5B6170; }
 .courses ul { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 18px; }
 .courses li { break-inside: avoid; padding: 4px 0; border-bottom: 1px solid #EDEFF2; display: flex; gap: 8px; align-items: flex-start; }
 .case { flex: none; width: 10px; height: 10px; border: 1.5px solid #636874; border-radius: 2px; margin-top: 3px; }
