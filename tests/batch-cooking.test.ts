@@ -7,9 +7,9 @@ import { grocery, recipes } from '../src/domain/nutrition/recettes';
 const recette = (id: string) => recipes.find((r) => r.id === id)!;
 
 describe('menus batch cooking', () => {
-  it('6 menus, recettes existantes, juste assez de portions pour les repas annoncés', () => {
-    expect(MENUS_BATCH).toHaveLength(6);
-    expect(new Set(MENUS_BATCH.map((m) => m.id)).size).toBe(6);
+  it('7 menus, recettes existantes, juste assez de portions pour les repas annoncés', () => {
+    expect(MENUS_BATCH).toHaveLength(7);
+    expect(new Set(MENUS_BATCH.map((m) => m.id)).size).toBe(7);
     for (const m of MENUS_BATCH) {
       expect(m.nom).toMatch(/^Batch cooking/);
       for (const x of m.recettes) expect(recette(x.id), x.id).toBeDefined();

@@ -451,7 +451,7 @@ export function Planificateur({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ChefHat size={20} color={couleurs.rouge} />
               <View style={{ flexShrink: 1 }}>
-                <Text style={ts.titre}>200 recettes · cuisines du monde</Text>
+                <Text style={ts.titre}>{recipes.length} recettes · cuisines du monde</Text>
                 <Text style={doux}>Des idées notées par les lecteurs, à adapter à tes objectifs.</Text>
               </View>
             </View>
@@ -481,6 +481,10 @@ export function Planificateur({
                   Chaque recette source a une note d’au moins 4/5 et au moins 10 avis relevés le 12 octobre 2026. Ces avis concernent la recette
                   originale, pas nos adaptations. Les préparations sont reformulées en français dans chaque fiche. Les photos d’illustration de l’app
                   d’origine n’ont pas été fournies : les photos affichées sont des illustrations créées pour CoachGo, pas celles des sources.
+                </Text>
+                <Text style={[doux, { color: couleurs.texte }]}>
+                  Les recettes maison CoachGo sont écrites pour l’appli, sans source extérieure : leurs calories et macros sont calculées
+                  ingrédient par ingrédient avec Ciqual 2025.
                 </Text>
                 <Text style={[doux, { color: couleurs.texte }]}>
                   Les calories et macros originales sont celles de l’éditeur. Les adaptations sont estimées par différence à partir de Ciqual 2025 ; les
@@ -694,7 +698,7 @@ export function Planificateur({
                 {!(coachPlan ? coachPlan.jours[day].length : plan[day].length) && (
                   <View style={{ borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: couleurs.bordure, padding: 24, alignItems: 'center', gap: 12 }}>
                     <Text style={[ts.texte, { color: couleurs.texteDoux }]}>Aucun repas prévu ce jour.</Text>
-                    {!coachPlan && <Action variante="contour" libelle="Choisir dans les 200 recettes" onPress={() => onVue('recettes')} />}
+                    {!coachPlan && <Action variante="contour" libelle="Choisir dans les recettes" onPress={() => onVue('recettes')} />}
                   </View>
                 )}
                 {!coachPlan && (
@@ -953,7 +957,11 @@ export function Planificateur({
                 <Text style={ts.texte}>{n}</Text>
               </View>
             ))}
-            <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
+            {selected.source ? (
+              <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
+            ) : (
+              <Text style={doux}>Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.</Text>
+            )}
           </View>
           <Text style={doux}>
             Allergènes repérés : {Array.from(new Set(v.ingredients.flatMap((i) => i.allergens))).join(', ') || 'aucun repéré'}. Vérifier les produits et les
@@ -1026,7 +1034,7 @@ function ChoixRemplacement({
         </Text>
       )}
       {liste.length === 0 && (
-        <Text style={ts.texte}>Plus d’autre recette compatible avec tes préférences pour ce repas. Tu peux en choisir une dans les 200 recettes.</Text>
+        <Text style={ts.texte}>Plus d’autre recette compatible avec tes préférences pour ce repas. Tu peux en choisir une dans les recettes.</Text>
       )}
       {liste.map((a) => (
         <View key={a.recipe.id} style={{ borderRadius: 14, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte, padding: 12, gap: 8 }}>

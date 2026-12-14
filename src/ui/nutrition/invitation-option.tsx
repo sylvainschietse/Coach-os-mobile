@@ -68,7 +68,7 @@ export function InvitationOptionNutrition({ compacte, onDecouvrir }: { compacte?
         <Text style={[ts.kicker, { fontSize: 12 }]}>Aller plus loin</Text>
         <Text style={{ fontFamily: polices.texteGras, fontSize: 20, color: couleurs.texte }}>Ta semaine de repas, prête à cuisiner</Text>
         <Text style={{ fontFamily: polices.texte, fontSize: 14, color: couleurs.texteDoux }}>
-          Un plan construit à partir de tes macros, avec 200 recettes adaptées à tes goûts.
+          Un plan construit à partir de tes macros, avec plus de 200 recettes adaptées à tes goûts.
         </Text>
       </View>
 

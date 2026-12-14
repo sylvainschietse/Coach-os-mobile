@@ -7,8 +7,8 @@ import { preparationFor, recipes } from '../src/domain/nutrition/recettes';
 const TYPES = ['prep', 'cuisson', 'four', 'repos', 'assemblage'];
 
 describe('fiches recettes pas à pas', () => {
-  it('les 200 recettes ont des étapes typées et chronométrées, identiques au texte affiché', () => {
-    expect(recipes).toHaveLength(200);
+  it('toutes les recettes ont des étapes typées et chronométrées, identiques au texte affiché', () => {
+    expect(recipes.filter((r) => !r.id.startsWith('maison-'))).toHaveLength(200);
     for (const r of recipes) {
       expect(r.etapes?.length, r.id).toBeGreaterThanOrEqual(2);
       expect(r.steps, r.id).toEqual(r.etapes!.map((e) => e.t));
