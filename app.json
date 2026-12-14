@@ -80,7 +80,9 @@
         {
           "microphonePermission": "CoachGo utilise le micro pour dicter tes demandes, filmer tes mouvements avec le son et enregistrer les réponses vocales du coach.",
           "speechRecognitionPermission": "CoachGo transcrit ta voix pour remplir les demandes aux assistants.",
-          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ],
       "expo-mail-composer",
@@ -136,6 +138,11 @@
       "eas": {
         "projectId": "5b14d5e8-45f3-48a4-bac1-1cac4c8f2871"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5b14d5e8-45f3-48a4-bac1-1cac4c8f2871",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
