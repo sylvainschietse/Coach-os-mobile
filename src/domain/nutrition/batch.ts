@@ -1,7 +1,7 @@
 // Batch cooking : 6 menus maison composés de nos recettes, et le déroulé de la séance calculé
 // à partir des fiches pas à pas (une seule personne en cuisine, les cuissons sans surveillance tournent en parallèle).
 import { duree, sansSurveillance } from './fiche';
-import { preparationFor, recipes, round, type Etape, type Plan, type Recipe } from './recettes';
+import { preparationFor, recipes, round, variantOf, type Etape, type Plan, type Recipe, type Variant } from './recettes';
 
 export interface MenuBatch {
   id: string;
@@ -143,10 +143,12 @@ function quantiteLisible(q: number, unit: string) {
 const PAS_LEGUME =
   /\bcans?\b|\btins?\b|stock|beef|chicken|pork|lamb|turkey|mince|fish|salmon|cod|prawn|bacon|prosciutto|ham\b|cheese|feta|parmesan|chocolate|bread|tortilla/i;
 
-function quantitesACouper(choix: { r: Recipe; portions: number }[]) {
+type Choix = { r: Recipe; v: Variant; portions: number };
+
+function quantitesACouper(choix: Choix[]) {
   const tot = new Map<string, { q: number; unit: string; approx: boolean }>();
-  for (const { r, portions } of choix)
-    for (const i of r.variants[0].ingredients) {
+  for (const { v, portions } of choix)
+    for (const i of v.ingredients) {
       if (!ACOUPER.test(i.original) || PAS_LEGUME.test(i.original) || i.quantity === null) continue;
       const cle = (i.foodName || i.label) + '|' + i.unit;
       const t = tot.get(cle) || { q: 0, unit: i.unit, approx: false };
@@ -177,17 +179,43 @@ function detail(e: Etape) {
  * 3. refroidir, portionner, étiqueter : frigo pour les premiers jours, congélateur pour la suite.
  */
 export function seanceBatch(menu: MenuBatch): Seance {
-  const choix = menu.recettes.map((x) => ({ r: recette(x.id), portions: x.portions }));
-  const chaines = choix.map(({ r, portions }) => {
-    const textes = preparationFor(r, r.variants[0], portions);
-    const etapes = (r.etapes || []).map((e, i) => ({ ...e, t: textes[i] }));
+  const choix = menu.recettes.map((x) => ({ r: recette(x.id), v: recette(x.id).variants[0], portions: x.portions }));
+  return construireSeance(choix, rangement(menu));
+}
+
+/** Étapes d’une version de recette : celles de la fiche, ou, pour une version au déroulé propre, des étapes de 5 min. */
+function etapesDe(r: Recipe, v: Variant, portions: number): Etape[] {
+  const textes = preparationFor(r, v, portions);
+  // Les remplacements d’ingrédients gardent les étapes de la fiche (une consigne est ajoutée à la fin).
+  if ((!v.steps || v.label === 'Mes remplacements') && r.etapes && r.etapes.length <= textes.length)
+    return textes.map((t, i) => (r.etapes![i] ? { ...r.etapes![i], t } : { t, type: 'assemblage' as const, min: 2 }));
+  return textes.map((t, i) => ({ t, type: i ? ('cuisson' as const) : ('prep' as const), min: 5 }));
+}
+
+function construireSeance(choix: Choix[], plan: Seance['rangement']): Seance {
+  const chaines = choix.map(({ r, v, portions }) => {
+    const etapes = etapesDe(r, v, portions);
     const premiereCuisson = etapes.findIndex((e) => e.type !== 'prep');
     const coupe = premiereCuisson < 0 ? etapes.length : premiereCuisson;
     const reste = etapes.slice(coupe);
     const longueur = reste.reduce((s, e) => s + e.min, 0);
-    return { r, mise: etapes.slice(0, coupe), reste, longueur };
+    return { r: { ...r, name: nomDe(r, v) }, mise: etapes.slice(0, coupe), reste, longueur };
   });
   chaines.sort((a, b) => b.longueur - a.longueur);
+  // Un seul préchauffage par température : les suivants deviennent « le four est déjà chaud ».
+  const chauds = new Set<number>();
+  for (const c of chaines)
+    for (const e of [...c.mise, ...c.reste]) {
+      const m = e.t.match(/^Préchauffer le four à (\d+) °C(?: \(\d+ °C chaleur tournante\))?\.\s*/);
+      if (!m) continue;
+      const temp = Number(m[1]);
+      if (chauds.has(temp)) {
+        const reste = e.t.slice(m[0].length);
+        e.t = reste || `Le four est déjà chaud à ${temp} °C.`;
+        e.min = reste ? Math.min(e.min, 5) : 0;
+        e.actif = undefined;
+      } else chauds.add(temp);
+    }
 
   const moments: MomentSeance[] = [];
   let t = 0;
@@ -243,7 +271,7 @@ export function seanceBatch(menu: MenuBatch): Seance {
     conflitsFour,
     aCouper: quantitesACouper(choix),
     moments,
-    rangement: rangement(menu),
+    rangement: plan,
     fours,
   };
 }
@@ -269,6 +297,52 @@ export function rangement(menu: MenuBatch) {
     }
   }
   return sortie;
+}
+
+const nomDe = (r: Recipe, v: Variant) => (v.adapted ? `${r.name} (${v.label.toLowerCase()})` : r.name);
+
+/** Un plat de la semaine qui ne se garde pas assez longtemps pour la séance du dimanche : à cuisiner la veille ou le jour même. */
+export interface PlatDuJour {
+  jour: number;
+  recette: string;
+  raison: string;
+}
+
+/**
+ * Séance batch cooking de la semaine du client, cuisinée la veille du premier jour (le dimanche).
+ * Seuls les déjeuners et dîners comptent. Chaque portion va au frigo si elle est mangée dans le délai de conservation,
+ * au congélateur sinon si le plat se congèle ; les autres sont à cuisiner la veille ou le jour même.
+ * `autres` : portions en plus pour le reste du foyer, à chaque repas.
+ */
+export function seanceDeLaSemaine(plan: Plan, autres = 0): { seance: Seance | null; plats: number; auMoment: PlatDuJour[] } {
+  const groupes = new Map<string, { r: Recipe; v: Variant; portions: number }>();
+  const ranges: Seance['rangement'] = [];
+  const auMoment: PlatDuJour[] = [];
+  plan.forEach((jour, d) =>
+    jour.forEach((m) => {
+      const r = recipes.find((x) => x.id === m.recipeId);
+      const v = variantOf(m);
+      if (!r || !v || m.slot === 'breakfast' || m.slot === 'snack' || !r.meals.includes('plat') || !r.conservation) return;
+      const portions = m.portions + autres;
+      const j = d + 1;
+      const ou = j <= r.conservation.frigo ? 'frigo' : r.conservation.congel ? 'congelateur' : null;
+      if (!ou) {
+        auMoment.push({
+          jour: j,
+          recette: nomDe(r, v),
+          raison: r.conservation.frigo <= 1 ? 'se mange le jour même' : `se garde ${r.conservation.frigo} jours et ne se congèle pas`,
+        });
+        return;
+      }
+      const cle = r.id + '|' + v.id + '|' + JSON.stringify(m.swaps || []);
+      const g = groupes.get(cle) || { r, v, portions: 0 };
+      g.portions += portions;
+      groupes.set(cle, g);
+      ranges.push({ jour: j, recette: nomDe(r, v), portions: round(portions), ou });
+    }),
+  );
+  const choix = [...groupes.values()].map((g) => ({ ...g, portions: round(g.portions) }));
+  return { seance: choix.length ? construireSeance(choix, ranges) : null, plats: choix.length, auMoment };
 }
 
 /** Le menu sous forme de plan, pour réutiliser la liste de courses habituelle. */

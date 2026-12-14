@@ -424,6 +424,8 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
       (gap > 0.15 ? ' Certains jours restent à plus de 15 % de l’objectif calorique : ajuste les repas.' : ''),
   };
 }
+/** Quantité de liquide arrondie comme on la mesure : 5 ml près en dessous de 100 ml, 10 ml au-dessus. */
+export const mlLisible = (ml: number) => (ml < 10 ? Math.max(1, Math.round(ml)) : ml < 100 ? Math.round(ml / 5) * 5 : Math.round(ml / 10) * 10);
 export function preparationFor(r: Recipe, v: Variant, portions = 1): string[] {
   let steps = [...(v.steps || r.steps)];
   const base = r.variants[0];
@@ -471,6 +473,6 @@ export function preparationFor(r: Recipe, v: Variant, portions = 1): string[] {
       );
   }
   return steps.map((s) =>
-    s.replace(/\{(\d+(?:\.\d+)?)ml\}/g, (_, amount) => round((Number(amount) * portions) / r.yield).toLocaleString('fr-FR') + ' ml'),
+    s.replace(/\{(\d+(?:\.\d+)?)ml\}/g, (_, amount) => mlLisible((Number(amount) * portions) / r.yield).toLocaleString('fr-FR') + ' ml'),
   );
 }

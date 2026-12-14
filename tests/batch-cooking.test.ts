@@ -78,3 +78,32 @@ describe('menus batch cooking', () => {
     expect(heure(75)).toBe('1:15');
   });
 });
+
+describe('ma séance batch cooking à partir de ma semaine', () => {
+  it('regroupe les plats, compte le foyer, range frigo puis congélateur, et laisse de côté ce qui ne se garde pas', async () => {
+    const { seanceDeLaSemaine } = await import('../src/domain/nutrition/batch');
+    const repas = (id: string, slot: 'lunch' | 'dinner' | 'breakfast' = 'dinner') => ({
+      recipeId: id,
+      variantId: recette(id).variants[0].id,
+      portions: 1,
+      slot,
+    });
+    const plan = [
+      [repas('overnight-oats', 'breakfast'), repas('chunky-chilli')],
+      [repas('chunky-chilli')],
+      [repas('chicken-korma')],
+      [repas('chicken-korma')],
+      [repas('chunky-chilli')],
+      [repas('cod-cucumber-avocado-mango-salsa-salad')],
+      [],
+    ];
+    const { seance, plats, auMoment } = seanceDeLaSemaine(plan, 1);
+    expect(plats).toBe(2);
+    expect(seance!.rangement.reduce((s, x) => s + x.portions, 0)).toBe(10);
+    expect(seance!.rangement.find((x) => x.jour === 5)!.ou).toBe('congelateur');
+    expect(seance!.rangement.find((x) => x.jour === 1)!.ou).toBe('frigo');
+    expect(auMoment).toEqual([expect.objectContaining({ jour: 6, raison: 'se mange le jour même' })]);
+    expect(seance!.moments.some((m) => /petit|Overnight/i.test(m.recette || ''))).toBe(false);
+    expect(seanceDeLaSemaine([[], [repas('overnight-oats', 'breakfast')]]).seance).toBeNull();
+  });
+});

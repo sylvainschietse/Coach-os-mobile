@@ -3,10 +3,10 @@
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { MENUS_BATCH, heure, planDuMenu, seanceBatch, texteDuree, type MenuBatch } from '@/domain/nutrition/batch';
+import { MENUS_BATCH, heure, planDuMenu, seanceBatch, seanceDeLaSemaine, texteDuree, type MenuBatch, type Seance } from '@/domain/nutrition/batch';
 import { separerPlacard } from '@/domain/nutrition/courses';
 import { duree } from '@/domain/nutrition/fiche';
-import { grocery, recipes, type Recipe } from '@/domain/nutrition/recettes';
+import { grocery, recipes, type Plan, type Recipe } from '@/domain/nutrition/recettes';
 import { ChefHat, Timer } from '@/ui/icones';
 
 import { Modale, Repliable } from '../crm/dossier';
@@ -79,7 +79,6 @@ export function BatchCooking({ largeur, onOuvrirRecette }: { largeur: number; on
 function DetailMenu({ menu, onFermer, onOuvrirRecette }: { menu: MenuBatch; onFermer: () => void; onOuvrirRecette: (r: Recipe) => void }) {
   const seance = useMemo(() => seanceBatch(menu), [menu]);
   const courses = useMemo(() => separerPlacard(grocery(planDuMenu(menu))), [menu]);
-  const jours = Array.from({ length: menu.jours }, (_, i) => i + 1);
   return (
     <Modale titre={menu.nom} onFermer={onFermer}>
       <Text style={ts.texte}>{menu.resume}</Text>
@@ -126,12 +125,34 @@ function DetailMenu({ menu, onFermer, onOuvrirRecette }: { menu: MenuBatch; onFe
         </View>
       </Repliable>
 
+      <ContenuSeance seance={seance} jours={menu.jours} />
+      <Text style={doux}>
+        Menus composés par CoachGo à partir des recettes de l’app. Chaque déroulé est vérifié automatiquement : une seule personne en cuisine, 4 feux et un four
+        au plus.
+      </Text>
+    </Modale>
+  );
+}
+
+/** Découpe groupée, déroulé minute par minute et rangement jour par jour. */
+export function ContenuSeance({
+  seance,
+  jours: nbJours,
+  libelleJour = (j: number) => `Jour ${j}`,
+}: {
+  seance: Seance;
+  jours: number;
+  libelleJour?: (j: number) => string;
+}) {
+  const jours = Array.from({ length: nbJours }, (_, i) => i + 1).filter((j) => seance.rangement.some((x) => x.jour === j));
+  return (
+    <>
       <View style={{ gap: 6 }}>
         <Text style={ts.titre}>1. Tout éplucher et couper d’un coup</Text>
         <Text style={doux}>Quantités cumulées pour toutes les recettes : lave, épluche et coupe tout avant d’allumer le feu.</Text>
         {seance.aCouper.map((a) => (
           <Text key={a.libelle} style={ts.texte}>
-            • {a.libelle} : {a.quantite}
+            • {a.libelle.charAt(0).toUpperCase() + a.libelle.slice(1)} : {a.quantite}
           </Text>
         ))}
       </View>
@@ -166,23 +187,66 @@ function DetailMenu({ menu, onFermer, onOuvrirRecette }: { menu: MenuBatch; onFe
         </Text>
         {jours.map((j) => (
           <View key={j} style={{ flexDirection: 'row', gap: 10, paddingVertical: 4, borderTopWidth: 1, borderTopColor: couleurs.bordure }}>
-            <Text style={[ts.titreChamp, { width: 56 }]}>Jour {j}</Text>
+            <Text style={[ts.titreChamp, { width: 96, flexShrink: 0 }]}>{libelleJour(j)}</Text>
             <View style={{ flexShrink: 1 }}>
               {seance.rangement
                 .filter((x) => x.jour === j)
                 .map((x, k) => (
                   <Text key={k} style={ts.texte}>
-                    {x.recette} × {x.portions} · {x.ou === 'frigo' ? 'frigo' : 'congélateur (sortir la veille)'}
+                    {x.recette} · {x.portions.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} portion{x.portions > 1 ? 's' : ''} ·{' '}
+                    {x.ou === 'frigo' ? 'frigo' : 'congélateur (sortir la veille)'}
                   </Text>
                 ))}
             </View>
           </View>
         ))}
       </View>
-      <Text style={doux}>
-        Menus composés par CoachGo à partir des recettes de l’app. Chaque déroulé est vérifié automatiquement : une seule personne en cuisine, 4 feux et un four
-        au plus.
-      </Text>
+    </>
+  );
+}
+
+/** « Ma séance batch cooking » : la séance de la veille calculée à partir des plats de la semaine du client. */
+export function SeanceDeLaSemaine({
+  plan,
+  autres,
+  libelleJour,
+  onFermer,
+}: {
+  plan: Plan;
+  autres: number;
+  libelleJour: (j: number) => string;
+  onFermer: () => void;
+}) {
+  const { seance, plats, auMoment } = useMemo(() => seanceDeLaSemaine(plan, autres), [plan, autres]);
+  return (
+    <Modale titre="Ma séance batch cooking" onFermer={onFermer}>
+      {seance ? (
+        <>
+          <Text style={ts.texte}>
+            Cuisine tes {plats} plat{plats > 1 ? 's' : ''} de la semaine en une séance, la veille du premier jour : environ {texteDuree(seance.dureeTotale)}
+            {seance.fours.length ? `, four à ${seance.fours.join(' puis ')} °C` : ''}.
+          </Text>
+          {autres > 0 && <Text style={doux}>Les quantités comptent tout le foyer.</Text>}
+          <ContenuSeance seance={seance} jours={7} libelleJour={libelleJour} />
+        </>
+      ) : (
+        <Text style={ts.texte}>Ajoute des déjeuners ou des dîners à ta semaine pour préparer ta séance batch cooking.</Text>
+      )}
+      {!!auMoment.length && (
+        <View style={{ gap: 4, borderRadius: 8, backgroundColor: couleurs.discret, padding: 12 }}>
+          <Text style={ts.titreChamp}>À cuisiner la veille ou le jour même</Text>
+          <Text style={doux}>Ces plats ne se gardent pas jusqu’au jour prévu : prépare-les la veille au soir ou le jour même.</Text>
+          {[...new Set(auMoment.map((x) => x.recette))].map((nom) => {
+            const lignes = auMoment.filter((x) => x.recette === nom);
+            return (
+              <Text key={nom} style={ts.texte}>
+                • {nom} ({lignes[0].raison}) : {lignes.map((x) => libelleJour(x.jour)).join(', ')}
+              </Text>
+            );
+          })}
+        </View>
+      )}
+      <Text style={doux}>Les petits déjeuners et collations ne sont pas comptés : ils se préparent en quelques minutes.</Text>
     </Modale>
   );
 }

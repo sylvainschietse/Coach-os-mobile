@@ -3,7 +3,7 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Timer, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -72,7 +72,7 @@ import { BoutonContour, Selecteur } from '../coque';
 import { CaseACocher, Modale, Repliable, Saisie } from '../crm/dossier';
 import { Action, Confirmation, Etat, ts } from '../entrainement/commun';
 import { couleurs, polices } from '../theme';
-import { BatchCooking } from './batch';
+import { BatchCooking, SeanceDeLaSemaine } from './batch';
 import { Bloc, choixPortions, doux, Lien, Valeurs } from './commun';
 import { etatA11y } from '@/lib/accessibilite';
 
@@ -173,6 +173,7 @@ export function Planificateur({
   const [editing, setEditing] = useState<number | null>(null);
   const [slot, setSlot] = useState<Slot>('lunch');
   const [selected, setSelected] = useState<Recipe | null>(null);
+  const [seanceBatch, setSeanceBatch] = useState(false);
   const [variant, setVariant] = useState('original');
   const [portion, setPortion] = useState(1);
   const [week, setWeek] = useState(() => monday());
@@ -711,6 +712,22 @@ export function Planificateur({
                   desactive={!(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
                   onPress={() => setShowList(!showList)}
                 />
+                <Action
+                  variante="contour"
+                  icone={Timer}
+                  libelle="Ma séance batch cooking"
+                  nom="Ma séance batch cooking : tout cuisiner la veille, avec le déroulé minute par minute et le rangement"
+                  desactive={!semaineCourses.some((d) => d.length)}
+                  onPress={() => setSeanceBatch(true)}
+                />
+                {seanceBatch && (
+                  <SeanceDeLaSemaine
+                    plan={semaineCourses}
+                    autres={portionsFoyer(foyer)}
+                    libelleJour={(j) => dateAt(week, j - 1)}
+                    onFermer={() => setSeanceBatch(false)}
+                  />
+                )}
                 <Action
                   variante="contour"
                   icone={FileText}
