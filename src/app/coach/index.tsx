@@ -36,6 +36,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 import { useRetourAndroid } from '@/lib/retour-android';
 import { ecranParentCoach } from '@/domain/retour-coach';
 import { AgendaCoach } from '@/ui/agenda/agenda-coach';
+import { DefisCoach } from '@/ui/defis';
 import { DefilementClavier } from '@/ui/clavier';
 import { RecettesCoach } from '@/ui/alimentation/nutrition-coach';
 import {
@@ -86,8 +87,8 @@ import { EditeurSeance } from '@/ui/entrainement/seance';
 import { couleurs, espace, LARGEUR_COACH, LARGEUR_LG, univers, type CleUnivers } from '@/ui/theme';
 import { UniversPage } from '@/ui/univers';
 
-type Onglet = 'crm' | 'agenda' | 'airtable' | 'activite' | 'suivis' | 'prospects' | 'boosters' | 'bilan' | 'hebdo' | 'nutrition' | 'profil';
-const TOUS: Onglet[] = ['crm', 'agenda', 'airtable', 'activite', 'suivis', 'prospects', 'boosters', 'bilan', 'hebdo', 'nutrition', 'profil'];
+type Onglet = 'crm' | 'agenda' | 'airtable' | 'activite' | 'suivis' | 'prospects' | 'boosters' | 'bilan' | 'hebdo' | 'defis' | 'nutrition' | 'profil';
+const TOUS: Onglet[] = ['crm', 'agenda', 'airtable', 'activite', 'suivis', 'prospects', 'boosters', 'bilan', 'hebdo', 'defis', 'nutrition', 'profil'];
 /**
  * Cinq onglets, en bas sur téléphone : Aujourd'hui, Agenda, Clients (prospects, Boosters, clients actifs, bilans de la
  * semaine), Programmes (entraînement et recettes) et Activité (bilan du mois, paiements, documents sur une seule page).
@@ -107,6 +108,7 @@ const SUIVI_CLIENTS: { cle: Onglet; libelle: string }[] = [
   { cle: 'boosters', libelle: 'Boosters' },
   { cle: 'suivis', libelle: 'Clients actifs' },
   { cle: 'hebdo', libelle: 'Bilans de la semaine' },
+  { cle: 'defis', libelle: 'Défis' },
 ];
 /** Programmes : la bibliothèque d'entraînement et celle des recettes, deux parties d'un même onglet. */
 type Partie = 'entrainement' | 'recettes';
@@ -116,7 +118,7 @@ const PARTIES: OngletDef<Partie>[] = [
 ];
 /** Mon profil s'ouvre par le bouton de l'en-tête : aucun onglet n'est alors surligné. L'ancien onglet Nutrition mène aux recettes. */
 const visible = (o: Onglet): OngletVisible | 'profil' =>
-  o === 'suivis' || o === 'prospects' || o === 'boosters' || o === 'bilan' || o === 'hebdo' ? 'clients' : o === 'nutrition' ? 'airtable' : o;
+  o === 'suivis' || o === 'prospects' || o === 'boosters' || o === 'bilan' || o === 'hebdo' || o === 'defis' ? 'clients' : o === 'nutrition' ? 'airtable' : o;
 /** Anciennes rubriques de l'Accueil rangées dans Mon profil. */
 const SECTION_DE_LA_RUBRIQUE: Partial<Record<Rubrique, SectionProfil>> = { Profil: 'infos', Offres: 'offres', Automations: 'relances' };
 /** Prospects et Boosters ont quitté le menu de l'Accueil pour l'onglet Clients : leurs anciennes adresses y mènent. */
@@ -325,6 +327,7 @@ export default function EspaceCoach() {
               onBilansSemaine={() => naviguer('hebdo')}
             />
           )}
+          {onglet === 'defis' && <DefisCoach coachId={coachId} />}
           {onglet === 'agenda' && <AgendaCoach coachId={coachId} onReglages={() => router.setParams({ onglet: 'profil', section: 'agenda' })} />}
           {onglet === 'profil' && (
             <EspaceProfil section={section} onSection={(x) => router.setParams({ onglet: 'profil', rubrique: undefined, section: x })} onDeconnecter={deconnecter} />

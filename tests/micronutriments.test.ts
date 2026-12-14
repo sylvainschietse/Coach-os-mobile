@@ -53,6 +53,11 @@ describe('micronutriments', () => {
     expect(fibres).toMatchObject({ valeur: 15, pourcentage: 50, statut: 'bas' });
     expect(sel).toMatchObject({ valeur: 6, pourcentage: 120, statut: 'haut' });
     expect(pointsASurveiller(lignes)[0]).toBe('Sel : au-dessus du plafond (120 %)');
+    const incomplet = bilanMicros(totalMicros([ligne('b', 100)], { colonnes: ['fibres', 'calcium'], aliments: { b: [null, 50] } }), 'femme', 2000);
+    expect(pointsASurveiller(incomplet, 20)).toContain('Fibres : au moins 0 % du repère (valeur incomplète)');
+    const points = pointsASurveiller(incomplet, 20);
+    expect(points).toContain('Calcium : 5 % du repère');
+    expect(points.at(-1)).toMatch(/valeur incomplète/);
   });
 
   it('lit de vraies valeurs Ciqual (lentilles vertes cuites)', () => {

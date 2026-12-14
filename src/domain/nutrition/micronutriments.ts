@@ -144,10 +144,11 @@ export function partDetaillee(t: TotauxMicros): number {
 
 /** Les points à surveiller, en phrases courtes : ce qui manque le plus, puis ce qui dépasse. */
 export function pointsASurveiller(lignes: LigneBilanMicro[], max = 3): string[] {
+  // Un total incomplet est un minimum : on le signale quand même, en le disant (« au moins »).
   const bas = lignes
-    .filter((l) => l.statut === 'bas' && !l.incomplet)
-    .sort((a, b) => (a.pourcentage ?? 0) - (b.pourcentage ?? 0))
-    .map((l) => `${l.libelle} : ${l.pourcentage} % du repère`);
+    .filter((l) => l.statut === 'bas')
+    .sort((a, b) => Number(a.incomplet) - Number(b.incomplet) || (a.pourcentage ?? 0) - (b.pourcentage ?? 0))
+    .map((l) => `${l.libelle} : ${l.incomplet ? 'au moins ' : ''}${l.pourcentage} % du repère${l.incomplet ? ' (valeur incomplète)' : ''}`);
   const hauts = lignes.filter((l) => l.statut === 'haut').map((l) => `${l.libelle} : au-dessus du plafond (${l.pourcentage} %)`);
   return [...hauts, ...bas].slice(0, max);
 }

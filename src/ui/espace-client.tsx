@@ -28,6 +28,7 @@ import { CarteBadges, CarteSerie, FeteBadges, MesBadges } from './motivation/bad
 import { TuilesDuJour } from './suivi/calories-jour';
 import { MaForce } from './suivi/ma-force';
 import { MaJournee } from './suivi/ma-journee';
+import { MesDefis } from './defis';
 import { MonCycle } from './suivi/mon-cycle';
 import { BilanSemaine } from './suivi/bilan-semaine';
 import { Mensurations } from './suivi/mensurations';
@@ -234,6 +235,7 @@ export function EspaceClient({
                         Où j’en suis
                       </Text>
                       <CarteSerie clientId={clientId} onOuvrir={() => ouvrir('badges')} />
+                      {!apercu && <MesDefis clientId={clientId} />}
                       <TuilesDuJour clientId={clientId} onOuvrir={() => demanderSortie(() => aller('nutrition'))} />
                       <MaJournee clientId={clientId} onNoter={() => ouvrir('quotidien')} />
                       {/* Le cycle (donnée intime) reste dans Progrès, pas sur l'écran d'ouverture (audit de Léo). */}
