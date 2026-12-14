@@ -1,5 +1,5 @@
 # Sous-parcours : ouvrir l'appli démo en tant que Léa (cliente fictive) et accepter le consentement.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 ---
 - launchApp:
     clearState: true

@@ -1,5 +1,5 @@
 # Parcours client : confirmer le rendez-vous en attente du lundi 23 novembre.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 name: Rendez-vous
 ---
 - runFlow: _lea.yaml

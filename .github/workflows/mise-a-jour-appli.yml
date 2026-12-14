@@ -1,0 +1,41 @@
+# Met en ligne les nouveautés de l'appli (mise à jour automatique, sans repasser par les stores)
+# à chaque push sur prototype. Les applis installées depuis les stores la téléchargent à l'ouverture
+# et l'appliquent à l'ouverture suivante. Ne consomme pas de build Expo.
+# Limite : seules les modifications de code (écrans, textes, calculs) passent ainsi. Un nouveau module
+# natif ou une nouvelle permission demande une nouvelle version sur les stores, avec "version" relevée dans app.json.
+name: Mise à jour de l'appli
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [prototype]
+    paths: ['src/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', '.github/workflows/mise-a-jour-appli.yml']
+
+concurrency:
+  group: mise-a-jour-appli
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      # Les mêmes variables publiques que le profil « production » d'eas.json (celles de preview, puis celles propres à production)
+      - name: Variables de l'app
+        run: |
+          jq -r '.build.preview.env | to_entries[] | "\(.key)=\(.value)"' eas.json >> "$GITHUB_ENV"
+          jq -r '.build.production.env | to_entries[] | "\(.key)=\(.value)"' eas.json >> "$GITHUB_ENV"
+      - name: Envoi de la mise à jour
+        run: |
+          MESSAGE="$(git log -1 --pretty=%s | cut -c1-200)"
+          eas update --channel production --platform android --message "$MESSAGE" --non-interactive
