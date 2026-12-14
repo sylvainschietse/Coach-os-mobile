@@ -1,6 +1,6 @@
 # Parcours paiement : la page d'une offre s'ouvre depuis son lien. En démo, le paiement en ligne est fermé (pas de Stripe).
 # Le vrai paiement par carte (4242…, carte refusée) demande une base de test reliée à Stripe en mode test.
-appId: com.coachgo.app
+appId: fr.coachgo.app
 name: Paiement
 ---
 - launchApp:
