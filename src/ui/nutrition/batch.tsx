@@ -1,4 +1,4 @@
-// Batch cooking : 6 menus maison, chacun avec sa liste de courses, le déroulé de la séance minute par minute
+// Batch cooking : 7 menus, chacun avec sa liste de courses, le déroulé de la séance minute par minute
 // et le plan de rangement (frigo pour les premiers jours, congélateur pour la suite).
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -30,7 +30,7 @@ export function BatchCooking({ largeur, onOuvrirRecette }: { largeur: number; on
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Timer size={20} color={couleurs.rouge} />
         <View style={{ flexShrink: 1 }}>
-          <Text style={ts.titre}>Batch cooking · 6 menus prêts</Text>
+          <Text style={ts.titre}>{`Batch cooking · ${MENUS_BATCH.length} menus prêts`}</Text>
           <Text style={doux}>Une séance de cuisine, toute la semaine couverte : liste de courses, déroulé minute par minute et rangement.</Text>
         </View>
       </View>

@@ -93,7 +93,7 @@ function SansDossier() {
   );
 }
 
-/** Première connexion d'un client : il remplace le mot de passe provisoire envoyé par son coach. */
+/** Première connexion d'un client (mot de passe provisoire du coach) ou lien « mot de passe oublié » : il choisit le sien. */
 function NouveauMotDePasse() {
   const { changerMotDePasse, deconnecter } = useSession();
   const [motDePasse, setMotDePasse] = useState('');
@@ -112,7 +112,7 @@ function NouveauMotDePasse() {
   return (
     <View style={{ gap: espace(3) }}>
       <Text style={styles.libelle}>Choisis ton mot de passe</Text>
-      <Texte style={{ color: nuit.texteTertiaire }}>Remplace le mot de passe provisoire par le tien. Toi seul le connaîtras.</Texte>
+      <Texte style={{ color: nuit.texteTertiaire }}>Choisis un mot de passe à toi, que toi seul connaîtras.</Texte>
       <ChampMotDePasse placeholder="Nouveau mot de passe (8 caractères ou plus)" nouveau valeur={motDePasse} onChange={setMotDePasse} />
       <ChampMotDePasse placeholder="Le même, une seconde fois" nouveau valeur={confirmation} onChange={setConfirmation} onValider={valider} />
       {erreur && <Texte style={{ color: nuit.erreur }}>{erreur}</Texte>}
@@ -185,9 +185,60 @@ const LIBELLES: Record<Fournisseur, string> = {
   apple: 'Continuer avec Apple',
 };
 
+/** « Mot de passe oublié » : un lien part par e-mail ; en l'ouvrant, l'appli demande un nouveau mot de passe. */
+function MotDePasseOublie({ emailSaisi, onRetour }: { emailSaisi: string; onRetour: () => void }) {
+  const { envoyerLienMotDePasse } = useSession();
+  const [email, setEmail] = useState(emailSaisi);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [envoye, setEnvoye] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  async function envoyer() {
+    setErreur(null);
+    setEnvoi(true);
+    const probleme = await envoyerLienMotDePasse(email);
+    setEnvoi(false);
+    if (probleme) return setErreur(probleme);
+    setEnvoye(email.trim());
+  }
+
+  return (
+    <View style={{ gap: espace(3) }}>
+      <Text style={styles.libelle}>Mot de passe oublié</Text>
+      {envoye ? (
+        <>
+          <Texte style={{ color: couleurs.blanc }}>
+            Si un compte existe avec {envoye}, un e-mail vient de partir. Ouvre-le sur ce téléphone et appuie sur le lien : l’appli te demandera ton nouveau mot de passe.
+          </Texte>
+          <Texte style={{ color: nuit.texteTertiaire }}>Rien reçu dans quelques minutes ? Regarde dans les indésirables, ou demande à ton coach de te renvoyer un accès.</Texte>
+          <Bouton variante="contour" libelle="Renvoyer l’e-mail" onPress={envoyer} chargement={envoi} />
+        </>
+      ) : (
+        <>
+          <Texte style={{ color: nuit.texteTertiaire }}>Indique l’e-mail de ton compte : tu vas recevoir un lien pour choisir un nouveau mot de passe.</Texte>
+          <TextInput
+            style={styles.saisie}
+            placeholder="E-mail"
+            placeholderTextColor="#8A8A92"
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+            onSubmitEditing={envoyer}
+          />
+          <Bouton libelle="Recevoir le lien" onPress={envoyer} chargement={envoi} desactive={!email.trim()} />
+        </>
+      )}
+      {erreur && <Texte style={{ color: nuit.erreur }}>{erreur}</Texte>}
+      <Bouton variante="contour" libelle="Retour à la connexion" onPress={onRetour} />
+    </View>
+  );
+}
+
 function Connexion() {
   const { connecter, connecterAvec, inscrire } = useSession();
-  const [mode, setMode] = useState<'connexion' | 'inscription'>('connexion');
+  const [mode, setMode] = useState<'connexion' | 'inscription' | 'oubli'>('connexion');
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
@@ -217,6 +268,8 @@ function Connexion() {
     setErreur(await connecterAvec(f));
   }
 
+  if (mode === 'oubli') return <MotDePasseOublie emailSaisi={email} onRetour={() => setMode('connexion')} />;
+
   return (
     <View style={{ gap: espace(3) }}>
       {connexions.fournisseurs.map((f) => (
@@ -240,6 +293,20 @@ function Connexion() {
         onChange={setMotDePasse}
         onValider={valider}
       />
+      {mode === 'connexion' && (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => {
+            setErreur(null);
+            setInfo(null);
+            setMode('oubli');
+          }}
+          style={{ alignSelf: 'flex-end' }}
+        >
+          <Text style={styles.lien}>Mot de passe oublié ?</Text>
+        </Pressable>
+      )}
       {erreur && <Texte style={{ color: nuit.erreur }}>{erreur}</Texte>}
       {info && <Texte style={{ color: nuit.texteTertiaire }}>{info}</Texte>}
       <Bouton
@@ -264,6 +331,7 @@ function Connexion() {
 }
 
 const styles = StyleSheet.create({
+  lien: { fontFamily: polices.texteMoyen, color: couleurs.blanc, fontSize: 14, textDecorationLine: 'underline' },
   resultat: { fontFamily: polices.texte, fontSize: 15, lineHeight: 21, color: nuit.texteTertiaire },
   fond: { flex: 1, backgroundColor: couleurs.noir },
   contenu: { flexGrow: 1, justifyContent: 'space-between', padding: espace(6), paddingTop: espace(20), width: '100%', maxWidth: 480, alignSelf: 'center' },

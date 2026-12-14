@@ -1,4 +1,4 @@
-// Batch cooking : 6 menus maison composés de nos recettes, et le déroulé de la séance calculé
+// Batch cooking : 7 menus maison composés de nos recettes, et le déroulé de la séance calculé
 // à partir des fiches pas à pas (une seule personne en cuisine, les cuissons sans surveillance tournent en parallèle).
 import { duree, sansSurveillance } from './fiche';
 import { preparationFor, recipes, round, variantOf, type Etape, type Plan, type Recipe, type Variant } from './recettes';
@@ -99,6 +99,20 @@ export const MENUS_BATCH: MenuBatch[] = [
       { id: 'chicken-jalfrezi', portions: 4 },
       { id: 'mexican-chicken-stew-quinoa-beans', portions: 4 },
       { id: 'spicy-beef-taco-bowl', portions: 4 },
+    ],
+  },
+  {
+    id: 'batch-maison',
+    nom: 'Batch cooking · Recettes maison CoachGo',
+    resume: 'Trois recettes maison de saison froide, riches en protéines : déjeuners et dîners pour une personne, 6 jours.',
+    regime: 'omnivore',
+    personnes: 1,
+    jours: 6,
+    repasParJour: 2,
+    recettes: [
+      { id: 'maison-dahl-corail-epinards', portions: 4 },
+      { id: 'maison-poulet-basquaise-riz-complet', portions: 4 },
+      { id: 'maison-chili-dinde-patate-douce', portions: 4 },
     ],
   },
 ];
