@@ -3,7 +3,7 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -43,7 +43,19 @@ import {
   type Slot,
   type Swap,
 } from '@/domain/nutrition/recettes';
-import { cocheesValides, estPlacard, lireCochees, separerPlacard, texteListeCourses } from '@/domain/nutrition/courses';
+import {
+  cocheesValides,
+  estPlacard,
+  FOYER_SEUL,
+  lireCochees,
+  lireFoyer,
+  partDuPlat,
+  portionsFoyer,
+  separerPlacard,
+  texteFoyer,
+  texteListeCourses,
+  type Foyer,
+} from '@/domain/nutrition/courses';
 import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
@@ -207,6 +219,22 @@ export function Planificateur({
   const changerFormats = (suivants: Record<string, number>) => {
     setFormats(suivants);
     AsyncStorage.setItem(cleFormats, JSON.stringify(suivants)).catch(() => {});
+  };
+  // Le reste du foyer qui mange les mêmes repas : les courses (et le PDF) en tiennent compte, pas les portions du client.
+  const cleFoyer = `coachos-foyer:${data.profilId}`;
+  const [foyer, setFoyer] = useState<Foyer>(FOYER_SEUL);
+  useEffect(() => {
+    let actif = true;
+    AsyncStorage.getItem(cleFoyer)
+      .then((brut) => actif && setFoyer(lireFoyer(brut)))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [cleFoyer]);
+  const changerFoyer = (f: Foyer) => {
+    setFoyer(f);
+    AsyncStorage.setItem(cleFoyer, JSON.stringify(f)).catch(() => {});
   };
 
   useEffect(() => {
@@ -385,7 +413,7 @@ export function Planificateur({
           periode: periodeSemaine(week),
           jours: coachPlan ? joursDuPlanCoach(coachPlan) : joursDuPlan(plan, week),
           objectif: targetN ? { kcal: targetN.kcal, proteines: targetN.protein, glucides: targetN.carbs, lipides: targetN.fat } : null,
-          courses: grocery(semaineCourses, formats).map((c) => ({ libelle: c.label, achat: c.purchase, placard: estPlacard(c) })),
+          courses: grocery(semaineCourses, formats, portionsFoyer(foyer)).map((c) => ({ libelle: c.label, achat: c.purchase, placard: estPlacard(c) })),
           horsCatalogue: duCoach?.horsCatalogue ?? [],
           auteur: coachPlan ? 'coach' : 'client',
         },
@@ -694,6 +722,8 @@ export function Planificateur({
                     plan={semaineCourses}
                     formats={formats}
                     onFormats={changerFormats}
+                    foyer={foyer}
+                    onFoyer={changerFoyer}
                     horsCatalogue={duCoach?.horsCatalogue ?? []}
                     semaine={week}
                     cleCochees={`coachos-courses-cochees:${data.profilId}:${week}`}
@@ -838,6 +868,17 @@ export function Planificateur({
           </View>
           <Selecteur libelle="Nombre de portions" options={choixPortions(portion)} valeur={String(portion)} onChange={(p) => setPortion(Number(p))} />
           <Valeurs n={multiply(v.macros, portion)} />
+          {portionsFoyer(foyer) > 0 && (
+            <View style={{ borderRadius: 8, backgroundColor: 'rgba(195,24,30,0.05)', padding: 12, gap: 4 }}>
+              <Text style={ts.titreChamp}>
+                À cuisiner pour tout le foyer : {(portion + portionsFoyer(foyer)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} portions ({texteFoyer(foyer).replace('Pour toi', 'toi')})
+              </Text>
+              <Text style={[doux, { color: couleurs.texte }]}>
+                Ta part : {partDuPlat(portion, portionsFoyer(foyer))} % du plat. Pèse le plat cuit et prends-en {partDuPlat(portion, portionsFoyer(foyer))} % (par
+                exemple {Math.round((partDuPlat(portion, portionsFoyer(foyer)) * 1000) / 100)} g sur 1 kg) : tes calories et macros ci-dessus restent justes.
+              </Text>
+            </View>
+          )}
           <Text style={doux}>
             1 portion = 1/{selected.yield} de la recette source ({selected.sourceYield}). Les quantités précises sont recalculées ; les dosages libres sont à
             ajuster au goût. Les ingrédients en conserve indiquent le poids net avant égouttage. Les garnitures facultatives peuvent modifier les macros.
@@ -850,7 +891,7 @@ export function Planificateur({
             </View>
           )}
           <View>
-            <Text style={ts.titre}>Ingrédients</Text>
+            <Text style={ts.titre}>Ingrédients{portionsFoyer(foyer) > 0 ? ' · pour tout le foyer' : ''}</Text>
             {v.ingredients.map((i, n) => (
               <View key={n} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure }}>
                 <View style={{ flexShrink: 1 }}>
@@ -860,13 +901,13 @@ export function Planificateur({
                     {i.amountApprox ? ' · quantité estimée à partir d’un poids moyen' : ''}
                   </Text>
                 </View>
-                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : (i.amountApprox ? '≈ ' : '') + round(i.quantity * portion) + ' ' + i.unit}</Text>
+                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : (i.amountApprox ? '≈ ' : '') + round(i.quantity * (portion + portionsFoyer(foyer))) + ' ' + i.unit}</Text>
               </View>
             ))}
           </View>
           <View style={{ gap: 12 }}>
             <Text style={ts.titre}>Préparation · étape par étape</Text>
-            {preparationFor(selected, v, portion).map((step, index) => (
+            {preparationFor(selected, v, portion + portionsFoyer(foyer)).map((step, index) => (
               <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                 <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
                   <Text style={{ fontFamily: polices.texteGras, fontSize: 12, color: couleurs.blanc }}>{index + 1}</Text>
@@ -1001,6 +1042,8 @@ function Courses({
   plan,
   formats,
   onFormats,
+  foyer,
+  onFoyer,
   horsCatalogue,
   semaine,
   cleCochees,
@@ -1008,11 +1051,13 @@ function Courses({
   plan: Plan;
   formats: Record<string, number>;
   onFormats: (f: Record<string, number>) => void;
+  foyer: Foyer;
+  onFoyer: (f: Foyer) => void;
   horsCatalogue: string[];
   semaine: string;
   cleCochees: string;
 }) {
-  const items = grocery(plan, formats);
+  const items = grocery(plan, formats, portionsFoyer(foyer));
   const { aAcheter, placard } = separerPlacard(items);
   // Articles déjà dans le panier : gardés sur le téléphone, semaine par semaine.
   const [enregistrees, setEnregistrees] = useState<{ cle: string; liste: string[] }>({ cle: '', liste: [] });
@@ -1050,6 +1095,24 @@ function Courses({
         Achats regroupés pour toute la semaine, avec formats indicatifs modifiables. Les besoins restent distincts selon le produit : cru ou cuit, frais ou
         conserve. Les poids moyens des pièces et les conversions estimées sont signalés ; vérifie le format de ton paquet.
       </Text>
+      <Repliable resume={<Text style={ts.titreChamp}>{`${texteFoyer(foyer)} · modifier`}</Text>}>
+        <View style={{ gap: 8 }}>
+          <Text style={doux}>
+            Les autres personnes qui mangent les mêmes repas. Chacune compte une portion normale de la recette, un enfant une demi-portion. Tes portions à
+            toi ne changent pas.
+          </Text>
+          {(['adultes', 'enfants'] as const).map((cle) => (
+            <View key={cle} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={[ts.texte, { flex: 1 }]}>{cle === 'adultes' ? 'Adultes en plus de toi' : 'Enfants'}</Text>
+              <Action petit variante="contour" icone={Minus} nom={`Un ${cle === 'adultes' ? 'adulte' : 'enfant'} de moins`} desactive={!foyer[cle]} onPress={() => onFoyer({ ...foyer, [cle]: foyer[cle] - 1 })} />
+              <Text style={[ts.titreChamp, { minWidth: 20, textAlign: 'center' }]} accessibilityLiveRegion="polite">
+                {foyer[cle]}
+              </Text>
+              <Action petit variante="contour" icone={Plus} nom={`Un ${cle === 'adultes' ? 'adulte' : 'enfant'} de plus`} desactive={foyer[cle] >= 8} onPress={() => onFoyer({ ...foyer, [cle]: foyer[cle] + 1 })} />
+            </View>
+          ))}
+        </View>
+      </Repliable>
       {horsCatalogue.length > 0 && (
         <Text style={[doux, { color: couleurs.rouge }]}>
           Non comptées dans la liste, faute de fiche détaillée : {horsCatalogue.join(', ')}.

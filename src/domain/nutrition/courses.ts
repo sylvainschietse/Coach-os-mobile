@@ -51,3 +51,33 @@ export function separerPlacard<T extends Pick<GroceryItem, 'label'> & { product?
   const placard = items.filter(estPlacard);
   return { aAcheter: items.filter((i) => !placard.includes(i)), placard };
 }
+
+/** Les autres personnes qui mangent les mêmes repas : chacune une portion normale de recette (un enfant, une demi). */
+export interface Foyer {
+  adultes: number;
+  enfants: number;
+}
+export const FOYER_SEUL: Foyer = { adultes: 0, enfants: 0 };
+export const portionsFoyer = (f: Foyer) => f.adultes + f.enfants / 2;
+
+/** Lit le foyer enregistré sur le téléphone ; valeurs bornées de 0 à 8. */
+export function lireFoyer(brut: string | null): Foyer {
+  try {
+    const v = JSON.parse(brut || '{}') as Partial<Record<keyof Foyer, unknown>>;
+    const borne = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) ? Math.min(8, Math.max(0, x)) : 0);
+    return { adultes: borne(v.adultes), enfants: borne(v.enfants) };
+  } catch {
+    return FOYER_SEUL;
+  }
+}
+
+/** « Pour toi + 1 adulte et 2 enfants ». */
+export function texteFoyer(f: Foyer): string {
+  const parts = [f.adultes && `${f.adultes} adulte${f.adultes > 1 ? 's' : ''}`, f.enfants && `${f.enfants} enfant${f.enfants > 1 ? 's' : ''}`].filter(Boolean);
+  return parts.length ? `Pour toi + ${parts.join(' et ')}` : 'Pour toi seul';
+}
+
+/** Part du plat cuit qui revient au client quand il cuisine pour tout le foyer, en %. */
+export function partDuPlat(mesPortions: number, autres: number): number {
+  return autres > 0 ? Math.round((mesPortions / (mesPortions + autres)) * 100) : 100;
+}

@@ -269,11 +269,12 @@ export function targetNutrition(t: Target): Nutrition {
   const m = targetMacros(t);
   return { kcal: t.calories, protein: m.proteines, carbs: m.glucides, fat: m.lipides };
 }
-export function grocery(plan: Plan, formats: Record<string, number> = {}) {
+/** autres : portions à ajouter à chaque repas pour le reste du foyer (1 par adulte, ½ par enfant). */
+export function grocery(plan: Plan, formats: Record<string, number> = {}, autres = 0) {
   return buildGrocery(
     plan
       .flatMap((day) =>
-        day.map((m) => ({ variant: variantOf(m)!, portions: m.portions, recipe: recipes.find((r) => r.id === m.recipeId)?.name || 'Recette' })),
+        day.map((m) => ({ variant: variantOf(m)!, portions: m.portions + autres, recipe: recipes.find((r) => r.id === m.recipeId)?.name || 'Recette' })),
       )
       .filter((x) => !!x.variant),
     formats,

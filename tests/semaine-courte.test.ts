@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { blankPreferences, calculate } from '../src/domain/nutrition/calcul';
-import { estPlacard, separerPlacard, texteListeCourses } from '../src/domain/nutrition/courses';
+import { estPlacard, lireFoyer, partDuPlat, portionsFoyer, separerPlacard, texteFoyer, texteListeCourses } from '../src/domain/nutrition/courses';
 import { generateWeek, grocery, total } from '../src/domain/nutrition/recettes';
 
 const prefs = { ...blankPreferences(), sexe: 'femme' as const, age: 34, poids: 62, taille: 168, activite: 'moderee' as const, preparation: 60 };
@@ -38,5 +38,27 @@ describe('semaine proposée et liste de courses courte', () => {
       '2026-12-14',
     );
     expect(texte.split('\n').slice(2)).toEqual(['- Courgettes : 3 courgettes', '', 'À vérifier dans le placard :', '- Huile d’olive : 1 bouteille']);
+  });
+
+  it('foyer : chaque adulte ajoute une portion par repas, un enfant une demi', () => {
+    expect(portionsFoyer({ adultes: 1, enfants: 2 })).toBe(2);
+    expect(partDuPlat(1.5, 1)).toBe(60);
+    expect(partDuPlat(1, 0)).toBe(100);
+    expect(texteFoyer({ adultes: 1, enfants: 0 })).toBe('Pour toi + 1 adulte');
+    expect(texteFoyer({ adultes: 0, enfants: 0 })).toBe('Pour toi seul');
+    expect(lireFoyer('{"adultes":3,"enfants":-2}')).toEqual({ adultes: 3, enfants: 0 });
+    expect(lireFoyer('n’importe quoi')).toEqual({ adultes: 0, enfants: 0 });
+  });
+
+  it('foyer : la liste de courses grossit, pas les portions du client', () => {
+    const c = calculate(prefs).cible!;
+    const { plan } = generateWeek({ ...prefs, repas: 3 }, c, '2026-12-14');
+    const seul = grocery(plan),
+      deux = grocery(plan, {}, 1);
+    const produit = (l: typeof seul) => l.find((i) => i.quantity > 0 && !estPlacard(i))!;
+    const a = produit(seul),
+      b = deux.find((i) => i.key === a.key)!;
+    expect(b.quantity).toBeGreaterThan(a.quantity);
+    expect(plan.flat().every((m) => m.portions <= 2.5)).toBe(true);
   });
 });
