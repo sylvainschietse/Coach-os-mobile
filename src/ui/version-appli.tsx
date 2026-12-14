@@ -1,11 +1,11 @@
 // « Version de l'appli » en bas du profil (client et coach) : le numéro installé, et s'il en existe un plus récent.
-// La dernière version publiée est lue dans derniere-version.json, sur le site de l'appli (voir src/domain/version-appli.ts).
+// C'est le store qui le dit (Play Store sur Android, App Store sur iPhone), voir src/domain/version-appli.ts.
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
-import { etatVersion, libelleVersion, lireDernieresVersions, type EtatVersion, type Plateforme } from '@/domain/version-appli';
-import { adresseWeb } from '@/lib/adresse-web';
+import { etatVersion, libelleVersion, type EtatVersion, type Plateforme, type ReponseStore } from '@/domain/version-appli';
 import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { useCharger } from '@/lib/useCharger';
 
@@ -13,24 +13,45 @@ import { Bouton } from './composants';
 import { couleurs, espace, polices } from './theme';
 
 const PLAY_STORE = 'https://play.google.com/store/apps/details?id=fr.coachgo.app';
-
-async function lireDernieres() {
-  // Toujours la copie du jour : sans ça, le téléphone pourrait garder une ancienne réponse en cache.
-  const r = await fetch(`${adresseWeb('derniere-version.json')}?t=${Date.now()}`);
-  if (!r.ok) return null;
-  return lireDernieresVersions(await r.json());
-}
-
 const plateforme: Plateforme = Platform.OS === 'android' ? 'android' : Platform.OS === 'ios' ? 'ios' : 'web';
 
-/** Pour les captures et les tests : l'état est calculé à part de l'affichage. */
+async function demanderAuStore(): Promise<ReponseStore> {
+  if (plateforme === 'web') return { erreur: true };
+  try {
+    // Chargé seulement sur téléphone : le module n'existe pas sur le site.
+    const { checkForUpdate } = await import('expo-in-app-updates');
+    return await checkForUpdate();
+  } catch {
+    return { erreur: true };
+  }
+}
+
+/** Sur Android, la mise à jour se fait sans quitter l'appli ; sinon (ou si ça échoue), on ouvre la page du store. */
+async function mettreAJour() {
+  if (plateforme === 'android') {
+    try {
+      const { startUpdate } = await import('expo-in-app-updates');
+      if (await startUpdate(true)) return;
+    } catch {
+      // On passe par la page du Play Store.
+    }
+    await ouvrirLien(PLAY_STORE);
+    return;
+  }
+  const { startUpdate } = await import('expo-in-app-updates');
+  await startUpdate();
+}
+
+/** L'affichage seul, à part du store : utile pour les captures et les tests. */
 export function BlocVersion({ libelle, etat }: { libelle: string; etat: EtatVersion | null }) {
+  const [occupe, setOccupe] = useState(false);
   const pastille =
     etat?.etat === 'a-jour'
       ? { texte: 'À jour', fond: couleurs.vertClair, couleur: couleurs.vert }
       : etat?.etat === 'a-mettre-a-jour'
         ? { texte: 'Mise à jour disponible', fond: couleurs.orangeClair, couleur: couleurs.orange }
         : null;
+  const petit = { fontFamily: polices.texte, fontSize: 12, color: couleurs.texteDoux, textAlign: 'center' } as const;
   return (
     <View style={{ gap: espace(2), alignItems: 'center', paddingVertical: espace(2) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(2), flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -41,16 +62,29 @@ export function BlocVersion({ libelle, etat }: { libelle: string; etat: EtatVers
           </View>
         )}
       </View>
-      {etat?.etat === 'web' && (
-        <Text style={{ fontFamily: polices.texte, fontSize: 12, color: couleurs.texteDoux, textAlign: 'center' }}>Sur le site, tu as toujours la dernière version.</Text>
+      {etat?.etat === 'web' && <Text style={petit}>Sur le site, tu as toujours la dernière version.</Text>}
+      {etat?.etat === 'hors-store' && (
+        <Text style={petit}>
+          {plateforme === 'android'
+            ? 'Impossible de vérifier : l’appli n’a pas été installée depuis le Play Store, ou tu n’as pas de réseau.'
+            : 'Impossible de vérifier pour le moment.'}
+        </Text>
       )}
       {etat?.etat === 'a-mettre-a-jour' && (
         <>
           <Text style={{ fontFamily: polices.texte, fontSize: 13, color: couleurs.texte, textAlign: 'center' }}>
-            La version {libelleVersion(etat.derniere.version, etat.derniere.build)} est sortie.{' '}
-            {plateforme === 'ios' ? 'Mets à jour depuis TestFlight ou l’App Store.' : 'Mets à jour depuis le Play Store.'}
+            Une version plus récente est sortie : mets à jour pour avoir les dernières nouveautés.
           </Text>
-          {plateforme === 'android' && <Bouton variante="discret" libelle="Ouvrir le Play Store" onPress={() => ouvrirLien(PLAY_STORE).catch(() => undefined)} />}
+          <Bouton
+            variante="discret"
+            libelle="Mettre à jour"
+            chargement={occupe}
+            onPress={async () => {
+              setOccupe(true);
+              await mettreAJour().catch(() => undefined);
+              setOccupe(false);
+            }}
+          />
         </>
       )}
     </View>
@@ -58,9 +92,9 @@ export function BlocVersion({ libelle, etat }: { libelle: string; etat: EtatVers
 }
 
 export function VersionAppli() {
-  const { donnee: dernieres } = useCharger(() => (plateforme === 'web' ? Promise.resolve(null) : lireDernieres().catch(() => null)), 'derniere-version');
+  const { donnee: reponse } = useCharger(demanderAuStore, 'version-store');
   const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? null;
   const build = plateforme === 'web' ? null : Application.nativeBuildVersion;
-  const etat = dernieres === undefined && plateforme !== 'web' ? null : etatVersion(plateforme, build, dernieres ?? null);
+  const etat = plateforme === 'web' ? etatVersion('web', { erreur: true }) : reponse ? etatVersion(plateforme, reponse) : null;
   return <BlocVersion libelle={libelleVersion(version, build)} etat={etat} />;
 }

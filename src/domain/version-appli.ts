@@ -1,48 +1,26 @@
-// Version de l'appli installée, comparée à la dernière publiée sur les stores.
-// La dernière version publiée est lue dans « derniere-version.json », sur le site de l'appli (dossier public/) :
-// à mettre à jour à chaque version envoyée aux testeurs ou aux utilisateurs.
+// Version de l'appli installée, et s'il en existe une plus récente.
+// C'est le store qui répond (Play Store sur Android, App Store sur iPhone) : rien à tenir à jour à la main.
 
 export type Plateforme = 'android' | 'ios' | 'web';
 
-export interface VersionPubliee {
-  /** Numéro affiché dans le store, ex. « 1.2.0 ». */
-  version: string;
-  /** Numéro de build (versionCode Android, buildNumber iPhone) : c'est lui qui départage deux builds de même version. */
-  build: number;
-}
-
-export type DernieresVersions = Partial<Record<'android' | 'ios', VersionPubliee | null>>;
+/** Réponse du store, ou l'erreur rencontrée (ex. appli installée par un APK de test, hors Play Store). */
+export type ReponseStore = { updateAvailable: boolean; storeVersion?: string | null } | { erreur: true };
 
 export type EtatVersion =
   | { etat: 'web' }
   | { etat: 'a-jour' }
-  | { etat: 'a-mettre-a-jour'; derniere: VersionPubliee }
-  | { etat: 'inconnu' };
+  | { etat: 'a-mettre-a-jour'; derniere?: string }
+  | { etat: 'hors-store' };
 
-/** Lit le fichier publié ; tout ce qui n'a pas la bonne forme est ignoré plutôt que d'afficher un faux état. */
-export function lireDernieresVersions(brut: unknown): DernieresVersions {
-  const r: DernieresVersions = {};
-  if (!brut || typeof brut !== 'object') return r;
-  for (const p of ['android', 'ios'] as const) {
-    const v = (brut as Record<string, unknown>)[p];
-    if (!v || typeof v !== 'object') continue;
-    const { version, build } = v as Record<string, unknown>;
-    const n = typeof build === 'string' ? Number(build) : build;
-    if (typeof version === 'string' && typeof n === 'number' && Number.isInteger(n) && n > 0) r[p] = { version, build: n };
-  }
-  return r;
-}
-
-export function etatVersion(plateforme: Plateforme, buildInstalle: string | number | null | undefined, dernieres: DernieresVersions | null): EtatVersion {
+export function etatVersion(plateforme: Plateforme, reponse: ReponseStore): EtatVersion {
   if (plateforme === 'web') return { etat: 'web' };
-  const derniere = dernieres?.[plateforme];
-  const installe = Number(buildInstalle);
-  if (!derniere || !Number.isFinite(installe) || installe <= 0) return { etat: 'inconnu' };
-  return installe >= derniere.build ? { etat: 'a-jour' } : { etat: 'a-mettre-a-jour', derniere };
+  if ('erreur' in reponse) return { etat: 'hors-store' };
+  if (!reponse.updateAvailable) return { etat: 'a-jour' };
+  return { etat: 'a-mettre-a-jour', derniere: reponse.storeVersion ?? undefined };
 }
 
 /** « 1.2.0 (14) » : la version et, entre parenthèses, le numéro de build. */
 export function libelleVersion(version: string | null | undefined, build: string | number | null | undefined) {
-  if (!version) return 'Inconnue';
+  if (!version) return 'inconnue';
   return build ? `${version} (${build})` : version;
 }
