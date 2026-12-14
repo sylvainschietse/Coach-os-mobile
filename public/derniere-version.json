@@ -1,0 +1,5 @@
+{
+  "_lisezmoi": "Dernière version publiée sur les stores. L'appli compare son numéro de build à celui-ci pour dire « À jour » ou « Mise à jour disponible ». À changer à chaque version envoyée aux testeurs ou aux utilisateurs. build = versionCode (Android) ou numéro de build (iPhone) ; null = pas encore publié, l'appli n'affiche alors que son numéro.",
+  "android": null,
+  "ios": null
+}
