@@ -27,6 +27,7 @@ import { BulleAstuce } from '../aide/astuce';
 import { BoutonDictee } from '../dictee';
 import { couleurs, polices, titreSection, univers } from '../theme';
 import { Bloc, doux, Lien } from './commun';
+import { MicronutrimentsDuJour } from './micronutriments';
 import { RechercheAliment } from './recherche-aliment';
 import { ScannerCode } from './scanner-code';
 
@@ -500,6 +501,7 @@ export function PersonnelNutrition({ data, vue, coach = false }: { data: Donnees
               );
             })}
           </View>
+          <MicronutrimentsDuJour entries={entries} sexe={data.preferences.sexe} kcalCible={cible?.calories} coach={coach} />
         </>
       )}
       {vue === 'personnelles' && (

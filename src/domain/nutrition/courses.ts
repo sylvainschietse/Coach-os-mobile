@@ -24,11 +24,60 @@ const dateCourte = (semaine: string) =>
  * Texte de la liste à envoyer par WhatsApp ou SMS. Les articles déjà dans le panier sont laissés de côté, sauf s'ils le
  * sont tous : la liste entière part alors, pour la garder ou la passer à quelqu'un d'autre.
  */
-export function texteListeCourses(items: Pick<GroceryItem, 'key' | 'label' | 'purchase'>[], cochees: string[], semaine: string): string {
+export function texteListeCourses(items: (Pick<GroceryItem, 'key' | 'label' | 'purchase'> & { product?: { id: string } })[], cochees: string[], semaine: string): string {
   const pris = new Set(cochees);
   const restants = items.filter((i) => !pris.has(i.key));
-  const lignes = (restants.length ? restants : items).map((i) => `- ${i.label} : ${i.purchase}`);
+  const { aAcheter, placard } = separerPlacard(restants.length ? restants : items);
+  const ligne = (i: Pick<GroceryItem, 'label' | 'purchase'>) => `- ${i.label} : ${i.purchase}`;
+  const lignes = [...aAcheter.map(ligne), ...(placard.length ? ['', 'À vérifier dans le placard :', ...placard.map(ligne)] : [])];
   const titre = `Liste de courses · semaine du ${dateCourte(semaine)}`;
   const reste = restants.length && restants.length < items.length ? ` (${restants.length} article${restants.length > 1 ? 's' : ''} restant${restants.length > 1 ? 's' : ''})` : '';
   return [titre + reste, '', ...lignes].join('\n');
+}
+
+const sansAccents = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+// Ce qu'on a en général déjà chez soi et qui dure des mois : épices, herbes séchées, huiles, vinaigres, sauces, sucre, farine…
+const PLACARD =
+  /\b(sel|poivre noir|poivre blanc|poivre moulu|epices?|cumin|curcuma|paprika|cannelle|muscade|gingembre (en )?poudre|piment (en )?poudre|poudre de piment|curry en poudre|garam masala|cardamome|clous? de girofle|coriandre (en )?poudre|coriandre moulue|herbes de provence|origan seche|thym seche|basilic seche|romarin seche|feuilles? de laurier|laurier|extrait de vanille|gousses? de vanille|extrait|seche ou moulue?|levure chimique|bicarbonate|farine|fecule|maizena|sucre|miel|sirop d'erable|sirop dore|sirop d'agave|sauce ponzu|sauce hoisin|sauce teriyaki|pate de korma|pate de tikka|huiles?|vinaigre|sauce soja|sauce de poisson|sauce worcestershire|sauce piquante|tabasco|sriracha|ketchup|moutarde|mirin|cubes? de bouillon|bouillon de legumes|bouillon de poulet|bouillon en poudre|poudre de bouillon|concentre de bouillon|pate de curry|pate de chipotle|harissa|tahini|graines de sesame|cacao en poudre)\b/;
+const PRODUITS_PLACARD = /^(spice:|oil$|vinegar|salt|soySauce|honey|sugar|flour|bakingPowder|stock)/;
+
+/** Produit de placard : à vérifier chez soi plutôt qu'à acheter chaque semaine. */
+export function estPlacard(i: Pick<GroceryItem, 'label'> & { product?: { id: string } }): boolean {
+  return PLACARD.test(sansAccents(i.label)) || (!!i.product && PRODUITS_PLACARD.test(i.product.id));
+}
+
+/** Les articles à acheter d'abord, puis ceux du placard. */
+export function separerPlacard<T extends Pick<GroceryItem, 'label'> & { product?: { id: string } }>(items: T[]): { aAcheter: T[]; placard: T[] } {
+  const placard = items.filter(estPlacard);
+  return { aAcheter: items.filter((i) => !placard.includes(i)), placard };
+}
+
+/** Les autres personnes qui mangent les mêmes repas : chacune une portion normale de recette (un enfant, une demi). */
+export interface Foyer {
+  adultes: number;
+  enfants: number;
+}
+export const FOYER_SEUL: Foyer = { adultes: 0, enfants: 0 };
+export const portionsFoyer = (f: Foyer) => f.adultes + f.enfants / 2;
+
+/** Lit le foyer enregistré sur le téléphone ; valeurs bornées de 0 à 8. */
+export function lireFoyer(brut: string | null): Foyer {
+  try {
+    const v = JSON.parse(brut || '{}') as Partial<Record<keyof Foyer, unknown>>;
+    const borne = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) ? Math.min(8, Math.max(0, x)) : 0);
+    return { adultes: borne(v.adultes), enfants: borne(v.enfants) };
+  } catch {
+    return FOYER_SEUL;
+  }
+}
+
+/** « Pour toi + 1 adulte et 2 enfants ». */
+export function texteFoyer(f: Foyer): string {
+  const parts = [f.adultes && `${f.adultes} adulte${f.adultes > 1 ? 's' : ''}`, f.enfants && `${f.enfants} enfant${f.enfants > 1 ? 's' : ''}`].filter(Boolean);
+  return parts.length ? `Pour toi + ${parts.join(' et ')}` : 'Pour toi seul';
+}
+
+/** Part du plat cuit qui revient au client quand il cuisine pour tout le foyer, en %. */
+export function partDuPlat(mesPortions: number, autres: number): number {
+  return autres > 0 ? Math.round((mesPortions / (mesPortions + autres)) * 100) : 100;
 }

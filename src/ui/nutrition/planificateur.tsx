@@ -3,7 +3,7 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, Flame, Leaf, MessageCircle, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Timer, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -43,8 +43,24 @@ import {
   type Slot,
   type Swap,
 } from '@/domain/nutrition/recettes';
-import { cocheesValides, lireCochees, texteListeCourses } from '@/domain/nutrition/courses';
+import {
+  cocheesValides,
+  estPlacard,
+  FOYER_SEUL,
+  lireCochees,
+  lireFoyer,
+  partDuPlat,
+  portionsFoyer,
+  separerPlacard,
+  texteFoyer,
+  texteListeCourses,
+  type Foyer,
+} from '@/domain/nutrition/courses';
+import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
+import { ouvrirPdf } from '@/lib/pdf';
+import { policeTitrePdf } from '@/lib/police-pdf';
 import { alternativesRepas } from '@/domain/nutrition/remplacement';
+import { detailEtape, texteConservation, texteTemps } from '@/domain/nutrition/fiche';
 import { totalJour, type PlanRepas } from '@/domain/plan-repas';
 import type { MomentRepas } from '@/domain/types';
 import { brouillonsOuverts, demanderSortie, ecrireBrouillon, lireBrouillon } from '@/lib/brouillon';
@@ -56,6 +72,7 @@ import { BoutonContour, Selecteur } from '../coque';
 import { CaseACocher, Modale, Repliable, Saisie } from '../crm/dossier';
 import { Action, Confirmation, Etat, ts } from '../entrainement/commun';
 import { couleurs, polices } from '../theme';
+import { BatchCooking, SeanceDeLaSemaine } from './batch';
 import { Bloc, choixPortions, doux, Lien, Valeurs } from './commun';
 import { etatA11y } from '@/lib/accessibilite';
 
@@ -156,6 +173,7 @@ export function Planificateur({
   const [editing, setEditing] = useState<number | null>(null);
   const [slot, setSlot] = useState<Slot>('lunch');
   const [selected, setSelected] = useState<Recipe | null>(null);
+  const [seanceBatch, setSeanceBatch] = useState(false);
   const [variant, setVariant] = useState('original');
   const [portion, setPortion] = useState(1);
   const [week, setWeek] = useState(() => monday());
@@ -170,6 +188,7 @@ export function Planificateur({
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [pdfEnCours, setPdfEnCours] = useState(false);
   const [remplacer, setRemplacer] = useState(false);
   // « Remplacer ce repas » : le repas du jour affiché, et les recettes déjà proposées (pour « D’autres idées »).
   const [echange, setEchange] = useState<{ index: number; dejaVues: string[] } | null>(null);
@@ -203,6 +222,22 @@ export function Planificateur({
   const changerFormats = (suivants: Record<string, number>) => {
     setFormats(suivants);
     AsyncStorage.setItem(cleFormats, JSON.stringify(suivants)).catch(() => {});
+  };
+  // Le reste du foyer qui mange les mêmes repas : les courses (et le PDF) en tiennent compte, pas les portions du client.
+  const cleFoyer = `coachos-foyer:${data.profilId}`;
+  const [foyer, setFoyer] = useState<Foyer>(FOYER_SEUL);
+  useEffect(() => {
+    let actif = true;
+    AsyncStorage.getItem(cleFoyer)
+      .then((brut) => actif && setFoyer(lireFoyer(brut)))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [cleFoyer]);
+  const changerFoyer = (f: Foyer) => {
+    setFoyer(f);
+    AsyncStorage.setItem(cleFoyer, JSON.stringify(f)).catch(() => {});
   };
 
   useEffect(() => {
@@ -369,6 +404,32 @@ export function Planificateur({
   const semaineCourses = duCoach ? duCoach.plan : plan;
   const totalDuJour = (i: number) => (coachPlan ? versNutrition(totalJour(coachPlan.jours[i])) : total(plan[i]));
 
+  // Le plan de la semaine affichée (celui du coach s'il existe) en PDF A4, avec la liste de courses : à imprimer
+  // ou à envoyer (WhatsApp, mail) depuis le partage du téléphone.
+  const exporterPdf = async () => {
+    setPdfEnCours(true);
+    setError('');
+    try {
+      const html = planRepasHtml(
+        {
+          prenom: data.nom,
+          periode: periodeSemaine(week),
+          jours: coachPlan ? joursDuPlanCoach(coachPlan) : joursDuPlan(plan, week),
+          objectif: targetN ? { kcal: targetN.kcal, proteines: targetN.protein, glucides: targetN.carbs, lipides: targetN.fat } : null,
+          courses: grocery(semaineCourses, formats, portionsFoyer(foyer)).map((c) => ({ libelle: c.label, achat: c.purchase, placard: estPlacard(c) })),
+          horsCatalogue: duCoach?.horsCatalogue ?? [],
+          auteur: coachPlan ? 'coach' : 'client',
+        },
+        { police: await policeTitrePdf() },
+      );
+      await ouvrirPdf(html, `Plan de repas · ${data.nom}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'PDF impossible pour le moment.');
+    } finally {
+      setPdfEnCours(false);
+    }
+  };
+
   return (
     <View style={{ gap: 16 }}>
       {!!error && (
@@ -390,7 +451,7 @@ export function Planificateur({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ChefHat size={20} color={couleurs.rouge} />
               <View style={{ flexShrink: 1 }}>
-                <Text style={ts.titre}>200 recettes · cuisines du monde</Text>
+                <Text style={ts.titre}>{recipes.length} recettes · cuisines du monde</Text>
                 <Text style={doux}>Des idées notées par les lecteurs, à adapter à tes objectifs.</Text>
               </View>
             </View>
@@ -422,6 +483,10 @@ export function Planificateur({
                   d’origine n’ont pas été fournies : les photos affichées sont des illustrations créées pour CoachGo, pas celles des sources.
                 </Text>
                 <Text style={[doux, { color: couleurs.texte }]}>
+                  Les recettes maison CoachGo sont écrites pour l’appli, sans source extérieure : leurs calories et macros sont calculées
+                  ingrédient par ingrédient avec Ciqual 2025.
+                </Text>
+                <Text style={[doux, { color: couleurs.texte }]}>
                   Les calories et macros originales sont celles de l’éditeur. Les adaptations sont estimées par différence à partir de Ciqual 2025 ; les
                   quantités en cuillères et millilitres peuvent être approximatives. Les poudres utilisent les étiquettes précises indiquées dans la
                   variante.
@@ -435,6 +500,7 @@ export function Planificateur({
               </View>
             </Repliable>
           </Bloc>
+          {(!search.trim() || /batch|cooking|menu/i.test(search)) && <BatchCooking largeur={width} onOuvrirRecette={(r) => open(r)} />}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             {list.slice(0, limit).map((r) => {
               const choice = options(r)[0];
@@ -632,7 +698,7 @@ export function Planificateur({
                 {!(coachPlan ? coachPlan.jours[day].length : plan[day].length) && (
                   <View style={{ borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: couleurs.bordure, padding: 24, alignItems: 'center', gap: 12 }}>
                     <Text style={[ts.texte, { color: couleurs.texteDoux }]}>Aucun repas prévu ce jour.</Text>
-                    {!coachPlan && <Action variante="contour" libelle="Choisir dans les 200 recettes" onPress={() => onVue('recettes')} />}
+                    {!coachPlan && <Action variante="contour" libelle="Choisir dans les recettes" onPress={() => onVue('recettes')} />}
                   </View>
                 )}
                 {!coachPlan && (
@@ -650,11 +716,38 @@ export function Planificateur({
                   desactive={!(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
                   onPress={() => setShowList(!showList)}
                 />
+                <Action
+                  variante="contour"
+                  icone={Timer}
+                  libelle="Ma séance batch cooking"
+                  nom="Ma séance batch cooking : tout cuisiner la veille, avec le déroulé minute par minute et le rangement"
+                  desactive={!semaineCourses.some((d) => d.length)}
+                  onPress={() => setSeanceBatch(true)}
+                />
+                {seanceBatch && (
+                  <SeanceDeLaSemaine
+                    plan={semaineCourses}
+                    autres={portionsFoyer(foyer)}
+                    libelleJour={(j) => dateAt(week, j - 1)}
+                    onFermer={() => setSeanceBatch(false)}
+                  />
+                )}
+                <Action
+                  variante="contour"
+                  icone={FileText}
+                  libelle={pdfEnCours ? 'Préparation du PDF…' : 'Plan et courses en PDF'}
+                  nom="Plan de la semaine et liste de courses en PDF, à imprimer ou envoyer"
+                  chargement={pdfEnCours}
+                  desactive={pdfEnCours || !(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
+                  onPress={exporterPdf}
+                />
                 {showList && (
                   <Courses
                     plan={semaineCourses}
                     formats={formats}
                     onFormats={changerFormats}
+                    foyer={foyer}
+                    onFoyer={changerFoyer}
                     horsCatalogue={duCoach?.horsCatalogue ?? []}
                     semaine={week}
                     cleCochees={`coachos-courses-cochees:${data.profilId}:${week}`}
@@ -799,6 +892,17 @@ export function Planificateur({
           </View>
           <Selecteur libelle="Nombre de portions" options={choixPortions(portion)} valeur={String(portion)} onChange={(p) => setPortion(Number(p))} />
           <Valeurs n={multiply(v.macros, portion)} />
+          {portionsFoyer(foyer) > 0 && (
+            <View style={{ borderRadius: 8, backgroundColor: 'rgba(195,24,30,0.05)', padding: 12, gap: 4 }}>
+              <Text style={ts.titreChamp}>
+                À cuisiner pour tout le foyer : {(portion + portionsFoyer(foyer)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} portions ({texteFoyer(foyer).replace('Pour toi', 'toi')})
+              </Text>
+              <Text style={[doux, { color: couleurs.texte }]}>
+                Ta part : {partDuPlat(portion, portionsFoyer(foyer))} % du plat. Pèse le plat cuit et prends-en {partDuPlat(portion, portionsFoyer(foyer))} % (par
+                exemple {Math.round((partDuPlat(portion, portionsFoyer(foyer)) * 1000) / 100)} g sur 1 kg) : tes calories et macros ci-dessus restent justes.
+              </Text>
+            </View>
+          )}
           <Text style={doux}>
             1 portion = 1/{selected.yield} de la recette source ({selected.sourceYield}). Les quantités précises sont recalculées ; les dosages libres sont à
             ajuster au goût. Les ingrédients en conserve indiquent le poids net avant égouttage. Les garnitures facultatives peuvent modifier les macros.
@@ -811,7 +915,7 @@ export function Planificateur({
             </View>
           )}
           <View>
-            <Text style={ts.titre}>Ingrédients</Text>
+            <Text style={ts.titre}>Ingrédients{portionsFoyer(foyer) > 0 ? ' · pour tout le foyer' : ''}</Text>
             {v.ingredients.map((i, n) => (
               <View key={n} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure }}>
                 <View style={{ flexShrink: 1 }}>
@@ -821,26 +925,43 @@ export function Planificateur({
                     {i.amountApprox ? ' · quantité estimée à partir d’un poids moyen' : ''}
                   </Text>
                 </View>
-                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : (i.amountApprox ? '≈ ' : '') + round(i.quantity * portion) + ' ' + i.unit}</Text>
+                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : (i.amountApprox ? '≈ ' : '') + round(i.quantity * (portion + portionsFoyer(foyer))) + ' ' + i.unit}</Text>
               </View>
             ))}
           </View>
           <View style={{ gap: 12 }}>
             <Text style={ts.titre}>Préparation · étape par étape</Text>
-            {preparationFor(selected, v, portion).map((step, index) => (
-              <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontFamily: polices.texteGras, fontSize: 12, color: couleurs.blanc }}>{index + 1}</Text>
+            {!v.steps && !!selected.etapes && <Text style={doux}>{texteTemps(selected.etapes)}</Text>}
+            {preparationFor(selected, v, portion + portionsFoyer(foyer)).map((step, index) => {
+              const etape = v.steps ? undefined : selected.etapes?.[index];
+              return (
+                <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontFamily: polices.texteGras, fontSize: 12, color: couleurs.blanc }}>{index + 1}</Text>
+                  </View>
+                  <View style={{ flexShrink: 1, paddingTop: 4, gap: 2 }}>
+                    <Text style={[ts.texte, { lineHeight: 22 }]}>{step}</Text>
+                    {!!etape && !!detailEtape(etape) && <Text style={[doux, { fontSize: 12 }]}>{detailEtape(etape)}</Text>}
+                  </View>
                 </View>
-                <Text style={[ts.texte, { flexShrink: 1, paddingTop: 4, lineHeight: 22 }]}>{step}</Text>
+              );
+            })}
+            {!!selected.conservation && (
+              <View style={{ borderRadius: 8, backgroundColor: couleurs.discret, padding: 12, gap: 4 }}>
+                <Text style={ts.titreChamp}>Conservation et réchauffage</Text>
+                <Text style={ts.texte}>{texteConservation(selected.conservation, !!selected.etapes?.some((e) => e.type === 'cuisson' || e.type === 'four'))}</Text>
               </View>
-            ))}
+            )}
             {v.notes.map((n, i) => (
               <View key={i} style={{ borderRadius: 8, backgroundColor: couleurs.discret, padding: 12 }}>
                 <Text style={ts.texte}>{n}</Text>
               </View>
             ))}
-            <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
+            {selected.source ? (
+              <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
+            ) : (
+              <Text style={doux}>Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.</Text>
+            )}
           </View>
           <Text style={doux}>
             Allergènes repérés : {Array.from(new Set(v.ingredients.flatMap((i) => i.allergens))).join(', ') || 'aucun repéré'}. Vérifier les produits et les
@@ -913,7 +1034,7 @@ function ChoixRemplacement({
         </Text>
       )}
       {liste.length === 0 && (
-        <Text style={ts.texte}>Plus d’autre recette compatible avec tes préférences pour ce repas. Tu peux en choisir une dans les 200 recettes.</Text>
+        <Text style={ts.texte}>Plus d’autre recette compatible avec tes préférences pour ce repas. Tu peux en choisir une dans les recettes.</Text>
       )}
       {liste.map((a) => (
         <View key={a.recipe.id} style={{ borderRadius: 14, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte, padding: 12, gap: 8 }}>
@@ -962,6 +1083,8 @@ function Courses({
   plan,
   formats,
   onFormats,
+  foyer,
+  onFoyer,
   horsCatalogue,
   semaine,
   cleCochees,
@@ -969,11 +1092,14 @@ function Courses({
   plan: Plan;
   formats: Record<string, number>;
   onFormats: (f: Record<string, number>) => void;
+  foyer: Foyer;
+  onFoyer: (f: Foyer) => void;
   horsCatalogue: string[];
   semaine: string;
   cleCochees: string;
 }) {
-  const items = grocery(plan, formats);
+  const items = grocery(plan, formats, portionsFoyer(foyer));
+  const { aAcheter, placard } = separerPlacard(items);
   // Articles déjà dans le panier : gardés sur le téléphone, semaine par semaine.
   const [enregistrees, setEnregistrees] = useState<{ cle: string; liste: string[] }>({ cle: '', liste: [] });
   const [copie, setCopie] = useState(false);
@@ -1010,6 +1136,24 @@ function Courses({
         Achats regroupés pour toute la semaine, avec formats indicatifs modifiables. Les besoins restent distincts selon le produit : cru ou cuit, frais ou
         conserve. Les poids moyens des pièces et les conversions estimées sont signalés ; vérifie le format de ton paquet.
       </Text>
+      <Repliable resume={<Text style={ts.titreChamp}>{`${texteFoyer(foyer)} · modifier`}</Text>}>
+        <View style={{ gap: 8 }}>
+          <Text style={doux}>
+            Les autres personnes qui mangent les mêmes repas. Chacune compte une portion normale de la recette, un enfant une demi-portion. Tes portions à
+            toi ne changent pas.
+          </Text>
+          {(['adultes', 'enfants'] as const).map((cle) => (
+            <View key={cle} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={[ts.texte, { flex: 1 }]}>{cle === 'adultes' ? 'Adultes en plus de toi' : 'Enfants'}</Text>
+              <Action petit variante="contour" icone={Minus} nom={`Un ${cle === 'adultes' ? 'adulte' : 'enfant'} de moins`} desactive={!foyer[cle]} onPress={() => onFoyer({ ...foyer, [cle]: foyer[cle] - 1 })} />
+              <Text style={[ts.titreChamp, { minWidth: 20, textAlign: 'center' }]} accessibilityLiveRegion="polite">
+                {foyer[cle]}
+              </Text>
+              <Action petit variante="contour" icone={Plus} nom={`Un ${cle === 'adultes' ? 'adulte' : 'enfant'} de plus`} desactive={foyer[cle] >= 8} onPress={() => onFoyer({ ...foyer, [cle]: foyer[cle] + 1 })} />
+            </View>
+          ))}
+        </View>
+      </Repliable>
       {horsCatalogue.length > 0 && (
         <Text style={[doux, { color: couleurs.rouge }]}>
           Non comptées dans la liste, faute de fiche détaillée : {horsCatalogue.join(', ')}.
@@ -1037,61 +1181,75 @@ function Courses({
           </View>
         </View>
       )}
-      <View>
-        {items.map((i, n) => (
-          <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4, opacity: pris.has(i.key) ? 0.55 : 1 }}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityLabel={`${i.label}, ${i.purchase}`}
-              {...etatA11y({ checked: pris.has(i.key) })}
-              onPress={() => basculer(i.key)}
-              style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minHeight: 32 }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 }}>
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    marginTop: 1,
-                    borderRadius: 6,
-                    borderWidth: 1.5,
-                    borderColor: pris.has(i.key) ? couleurs.rouge : couleurs.saisie,
-                    backgroundColor: pris.has(i.key) ? couleurs.rouge : couleurs.carte,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
+      {[aAcheter, placard].map((liste, bloc) => {
+        const lignes = (
+          <View>
+            {liste.map((i, n) => (
+              <View key={i.key} style={{ paddingVertical: 12, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure, gap: 4, opacity: pris.has(i.key) ? 0.55 : 1 }}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${i.label}, ${i.purchase}`}
+                  {...etatA11y({ checked: pris.has(i.key) })}
+                  onPress={() => basculer(i.key)}
+                  style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, minHeight: 32 }}
                 >
-                  {pris.has(i.key) && <Check size={14} color={couleurs.blanc} />}
-                </View>
-                <Text style={[ts.titreChamp, { flexShrink: 1 }, pris.has(i.key) && { textDecorationLine: 'line-through' }]}>{i.label}</Text>
-              </View>
-              <Text
-                style={[
-                  { maxWidth: '50%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge },
-                  pris.has(i.key) && { textDecorationLine: 'line-through' },
-                ]}
-              >
-                {i.purchase}
-              </Text>
-            </Pressable>
-            <Text style={doux}>Besoin total : {i.needed}</Text>
-            <Repliable resume={<Text style={doux}>Détail par recette et format d’achat</Text>}>
-              <View style={{ gap: 4 }}>
-                {i.contributions.map((c, j) => (
-                  <Text key={j} style={[doux, { color: couleurs.texte }]}>
-                    {c.recipe} : {c.unknown ? 'dosage libre' : round(c.amount) + ' ' + c.unit}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 }}>
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        marginTop: 1,
+                        borderRadius: 6,
+                        borderWidth: 1.5,
+                        borderColor: pris.has(i.key) ? couleurs.rouge : couleurs.saisie,
+                        backgroundColor: pris.has(i.key) ? couleurs.rouge : couleurs.carte,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {pris.has(i.key) && <Check size={14} color={couleurs.blanc} />}
+                    </View>
+                    <Text style={[ts.titreChamp, { flexShrink: 1 }, pris.has(i.key) && { textDecorationLine: 'line-through' }]}>{i.label}</Text>
+                  </View>
+                  <Text
+                    style={[
+                      { maxWidth: '50%', textAlign: 'right', fontFamily: polices.texteGras, fontSize: 14, color: couleurs.rouge },
+                      pris.has(i.key) && { textDecorationLine: 'line-through' },
+                    ]}
+                  >
+                    {i.purchase}
                   </Text>
-                ))}
-                {!!i.product?.size && i.product.unit === i.unit && i.product.pack !== 'pièce' &&
-                  champ(`Format réel du conditionnement (${i.unit})`, i.key, i.product.size, (v) => v > 0 && v <= 10000)}
-                {!!i.product?.drainedSize && champ('Poids égoutté réel de la boîte (g)', i.key + ':drained', i.product.drainedSize, (v) => v > 0)}
-                {!!i.product?.dryFactor && i.product.dryFactor > 1 &&
-                  champ('Multiplicateur de poids après réhydratation (selon l’emballage)', i.key + ':ratio', i.product.dryFactor, (v) => v >= 1 && v <= 10)}
+                </Pressable>
+                <Text style={doux}>Besoin total : {i.needed}</Text>
+                <Repliable resume={<Text style={doux}>Détail par recette et format d’achat</Text>}>
+                  <View style={{ gap: 4 }}>
+                    {i.contributions.map((c, j) => (
+                      <Text key={j} style={[doux, { color: couleurs.texte }]}>
+                        {c.recipe} : {c.unknown ? 'dosage libre' : round(c.amount) + ' ' + c.unit}
+                      </Text>
+                    ))}
+                    {!!i.product?.size && i.product.unit === i.unit && i.product.pack !== 'pièce' &&
+                      champ(`Format réel du conditionnement (${i.unit})`, i.key, i.product.size, (v) => v > 0 && v <= 10000)}
+                    {!!i.product?.drainedSize && champ('Poids égoutté réel de la boîte (g)', i.key + ':drained', i.product.drainedSize, (v) => v > 0)}
+                    {!!i.product?.dryFactor && i.product.dryFactor > 1 &&
+                      champ('Multiplicateur de poids après réhydratation (selon l’emballage)', i.key + ':ratio', i.product.dryFactor, (v) => v >= 1 && v <= 10)}
+                  </View>
+                </Repliable>
               </View>
-            </Repliable>
+                ))}
           </View>
-        ))}
-      </View>
+        );
+        if (!bloc) return <View key="achat">{lignes}</View>;
+        if (!liste.length) return null;
+        return (
+          <Repliable key="placard" resume={<Text style={ts.titreChamp}>{`Placard : à vérifier chez toi (${liste.length})`}</Text>}>
+            <View style={{ gap: 4 }}>
+              <Text style={doux}>Épices, huiles, sauces, sucre, farine… : ce qu’on a souvent déjà. Coche ce qui te manque.</Text>
+              {lignes}
+            </View>
+          </Repliable>
+        );
+      })}
     </Bloc>
   );
 }
