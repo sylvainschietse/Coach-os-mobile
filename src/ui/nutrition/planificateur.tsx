@@ -3,7 +3,7 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, Flame, Leaf, MessageCircle, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Plus, RefreshCw, Replace, Send, ShoppingBasket, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -44,6 +44,9 @@ import {
   type Swap,
 } from '@/domain/nutrition/recettes';
 import { cocheesValides, lireCochees, texteListeCourses } from '@/domain/nutrition/courses';
+import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
+import { ouvrirPdf } from '@/lib/pdf';
+import { policeTitrePdf } from '@/lib/police-pdf';
 import { alternativesRepas } from '@/domain/nutrition/remplacement';
 import { totalJour, type PlanRepas } from '@/domain/plan-repas';
 import type { MomentRepas } from '@/domain/types';
@@ -170,6 +173,7 @@ export function Planificateur({
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [pdfEnCours, setPdfEnCours] = useState(false);
   const [remplacer, setRemplacer] = useState(false);
   // « Remplacer ce repas » : le repas du jour affiché, et les recettes déjà proposées (pour « D’autres idées »).
   const [echange, setEchange] = useState<{ index: number; dejaVues: string[] } | null>(null);
@@ -368,6 +372,32 @@ export function Planificateur({
   const duCoach = coachPlan ? planDuCoach(coachPlan) : null;
   const semaineCourses = duCoach ? duCoach.plan : plan;
   const totalDuJour = (i: number) => (coachPlan ? versNutrition(totalJour(coachPlan.jours[i])) : total(plan[i]));
+
+  // Le plan de la semaine affichée (celui du coach s'il existe) en PDF A4, avec la liste de courses : à imprimer
+  // ou à envoyer (WhatsApp, mail) depuis le partage du téléphone.
+  const exporterPdf = async () => {
+    setPdfEnCours(true);
+    setError('');
+    try {
+      const html = planRepasHtml(
+        {
+          prenom: data.nom,
+          periode: periodeSemaine(week),
+          jours: coachPlan ? joursDuPlanCoach(coachPlan) : joursDuPlan(plan, week),
+          objectif: targetN ? { kcal: targetN.kcal, proteines: targetN.protein, glucides: targetN.carbs, lipides: targetN.fat } : null,
+          courses: grocery(semaineCourses, formats).map((c) => ({ libelle: c.label, achat: c.purchase })),
+          horsCatalogue: duCoach?.horsCatalogue ?? [],
+          auteur: coachPlan ? 'coach' : 'client',
+        },
+        { police: await policeTitrePdf() },
+      );
+      await ouvrirPdf(html, `Plan de repas · ${data.nom}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'PDF impossible pour le moment.');
+    } finally {
+      setPdfEnCours(false);
+    }
+  };
 
   return (
     <View style={{ gap: 16 }}>
@@ -649,6 +679,15 @@ export function Planificateur({
                   libelle={`${showList ? 'Masquer' : 'Voir'} la liste de courses`}
                   desactive={!(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
                   onPress={() => setShowList(!showList)}
+                />
+                <Action
+                  variante="contour"
+                  icone={FileText}
+                  libelle={pdfEnCours ? 'Préparation du PDF…' : 'Plan et courses en PDF'}
+                  nom="Plan de la semaine et liste de courses en PDF, à imprimer ou envoyer"
+                  chargement={pdfEnCours}
+                  desactive={pdfEnCours || !(coachPlan ? coachPlan.jours.some((d) => d.length) : plan.some((d) => d.length))}
+                  onPress={exporterPdf}
                 />
                 {showList && (
                   <Courses
