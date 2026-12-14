@@ -95,5 +95,5 @@ export function demandeSeanceDuPlan(demande: string, plan: PlanLu, i: number) {
   const cadre = [plan.niveau, plan.objectif, `${plan.seancesParSemaine} séance${plan.seancesParSemaine > 1 ? 's' : ''} par semaine`, plan.materiel && `matériel : ${plan.materiel}`]
     .filter(Boolean)
     .join(', ');
-  return `${demande.trim().slice(0, 2000)}\n\nCette séance fait partie du programme « ${plan.titre} » (${cadre}). Séance ${i + 1} sur ${plan.seances.length} : ${s.titre}. ${s.contenu}`.slice(0, 3000);
+  return `${demande.trim().slice(0, 6000)}\n\nCette séance fait partie du programme « ${plan.titre} » (${cadre}). Séance ${i + 1} sur ${plan.seances.length} : ${s.titre}. ${s.contenu}`.slice(0, 12000);
 }

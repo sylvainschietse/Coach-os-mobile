@@ -316,7 +316,7 @@ export function Saisie({
   return (
     <View style={{ gap: espace(2) }}>
       <Libelle>{libelle}</Libelle>
-      {dictee && <BoutonDictee valeur={valeur} onChange={onChange} desactive={desactive} />}
+      {dictee && <BoutonDictee valeur={valeur} onChange={onChange} desactive={desactive} max={max} />}
       <TextInput
         accessibilityLabel={libelle}
         value={valeur}

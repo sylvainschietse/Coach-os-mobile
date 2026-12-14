@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
   const claude = new Anthropic({ apiKey: cle });
 
   const demande = corps.demande?.trim() ?? '';
-  if (demande.length < 5 || demande.length > 3000) return repondre({ erreur: 'Décris ta demande en quelques phrases (2000 caractères au plus).' }, 400);
+  if (demande.length < 5 || demande.length > 12000) return repondre({ erreur: 'Ta demande est trop longue : raccourcis-la un peu.' }, 400);
 
   // Le jeton du coach : seules les lignes qu'il a le droit de lire sont renvoyées.
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
