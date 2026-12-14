@@ -66,4 +66,13 @@ describe('assistant de création de programme', () => {
     expect(d).toContain('« Force » (Débutant, Prise de force, 2 séances par semaine)');
     expect(d).toContain('Séance 2 sur 2 : Bas. Squat');
   });
+
+  it('une longue demande dictée arrive entière à chaque séance, avec le cadre du programme', () => {
+    const plan = lirePlan({ titre: 'Force', seancesParSemaine: 1, seances: [{ titre: 'Haut', contenu: 'Développé couché' }] });
+    const longue = `${'Exercice dicté, 4 séries de 10, 90 s de récup. '.repeat(100)}Fin de la séance : gainage.`;
+    expect(longue.length).toBeGreaterThan(4000);
+    const d = demandeSeanceDuPlan(longue, plan, 0);
+    expect(d).toContain('Fin de la séance : gainage.');
+    expect(d).toContain('Séance 1 sur 1 : Haut. Développé couché');
+  });
 });

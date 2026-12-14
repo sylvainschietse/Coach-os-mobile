@@ -96,13 +96,14 @@ export function ModifierEnDictant({
         libelle={vide ? 'Ce que tu veux dans la séance' : 'Ce que tu veux changer'}
         long
         dictee
+        max={4000}
         valeur={demande}
         aide={
           vide
             ? 'Ex. : pecs 45 min, développé couché et pompes, 4 séries de 10, finir par du gainage.'
             : 'Ex. : remplace le développé couché par des pompes sur les genoux, son épaule le gêne. Passe le gainage à 3 × 40 s.'
         }
-        onChange={(v) => !occupe && setDemande(v.slice(0, 1200))}
+        onChange={(v) => !occupe && setDemande(v.slice(0, 4000))}
       />
       {changements && <ResumeChangements {...changements} />}
       {proposition && (
