@@ -6,7 +6,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { PREFERENCES_PAR_DEFAUT, type PreferencesRappels, type Rappel } from '@/domain/rappels';
+import { PREFERENCES_PAR_DEFAUT, type PreferencesRappels, type Rappel, type RappelQuotidien } from '@/domain/rappels';
 import { supabase } from '@/data/supabase';
 
 import { autoriserNotifications } from './notifications';
@@ -34,7 +34,7 @@ export async function enregistrerPreferences(clientId: string, p: PreferencesRap
 export async function preparerCanaux() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CANAL_RAPPELS, {
-    name: 'Rappels (séances, repas, bilan)',
+    name: 'Rappels (séances, repas, eau, bilan)',
     importance: Notifications.AndroidImportance.DEFAULT,
   });
   await Notifications.setNotificationChannelAsync(CANAL_MESSAGES, {
@@ -44,14 +44,32 @@ export async function preparerCanaux() {
   });
 }
 
-/** Remplace tous les rappels programmés par ceux-ci. Renvoie le nombre programmé (0 sans autorisation). */
-export async function programmerRappels(rappels: Rappel[], demander: boolean): Promise<number> {
+const PREFIXE_QUOTIDIEN = 'quotidien-';
+
+/** Remplace tous les rappels programmés par ceux-ci (datés et quotidiens). Renvoie le nombre programmé (0 sans autorisation). */
+export async function programmerRappels(rappels: Rappel[], demander: boolean, quotidiens: RappelQuotidien[] = []): Promise<number> {
   if (!actif) return 0;
   const permis = demander ? await autoriserNotifications() : (await Notifications.getPermissionsAsync()).granted;
   const deja = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(deja.filter((n) => n.identifier.startsWith(PREFIXE)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+  await Promise.all(
+    deja
+      .filter((n) => n.identifier.startsWith(PREFIXE) || n.identifier.startsWith(PREFIXE_QUOTIDIEN))
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
   if (!permis) return 0;
   let n = 0;
+  for (const r of quotidiens) {
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${PREFIXE_QUOTIDIEN}${r.id}`,
+        content: { title: r.titre, body: r.corps, data: { url: r.url }, sound: true },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: r.heure, minute: r.minute, channelId: CANAL_RAPPELS },
+      });
+      n++;
+    } catch {
+      // Idem : on continue avec les suivants.
+    }
+  }
   for (const r of rappels) {
     try {
       await Notifications.scheduleNotificationAsync({

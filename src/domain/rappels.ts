@@ -17,6 +17,12 @@ export interface PreferencesRappels {
   /** « HH:MM » */
   heureDejeuner: string;
   heureDiner: string;
+  /** « Bois un verre d'eau » aux heures choisies, tous les jours. */
+  eau: boolean;
+  heuresEau: string[];
+  /** « Pense à manger » (petit déjeuner, collation…) aux heures choisies, tous les jours. */
+  manger: boolean;
+  heuresManger: string[];
 }
 
 export const PREFERENCES_PAR_DEFAUT: PreferencesRappels = {
@@ -27,7 +33,76 @@ export const PREFERENCES_PAR_DEFAUT: PreferencesRappels = {
   messages: true,
   heureDejeuner: '14:00',
   heureDiner: '21:00',
+  eau: false,
+  heuresEau: ['10:00', '12:30', '15:00', '17:30'],
+  manger: false,
+  heuresManger: ['08:00', '16:30'],
 };
+
+/** Au plus 8 heures par rappel quotidien : assez pour s'hydrater, sans saturer le téléphone. */
+export const MAX_HEURES_QUOTIDIENNES = 8;
+
+/** « 10h, 12:30 ; 15 » → ['10:00', '12:30', '15:00'], triées, sans doublon. `null` si une heure est illisible. */
+export function lireHeures(texte: string): string[] | null {
+  const morceaux = texte
+    .split(/[,;\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const heures: string[] = [];
+  for (const m of morceaux) {
+    const r = m.match(/^([01]?\d|2[0-3])(?:[:hH]([0-5]\d)?)?$/);
+    if (!r) return null;
+    heures.push(`${r[1].padStart(2, '0')}:${r[2] ?? '00'}`);
+  }
+  return [...new Set(heures)].sort();
+}
+
+export const texteHeures = (heures: string[]) =>
+  heures.map((h) => h.replace(/^0(\d)/, '$1').replace(':00', ' h').replace(':', ' h ')).join(', ');
+
+/** Un rappel répété chaque jour à la même heure (heure du téléphone). */
+export interface RappelQuotidien {
+  id: string;
+  genre: 'eau' | 'manger';
+  heure: number;
+  minute: number;
+  titre: string;
+  corps: string;
+  url: string;
+}
+
+const MOTS_EAU = [
+  'Un grand verre d’eau maintenant : ton corps et ta concentration te disent merci.',
+  'Petite pause hydratation : un verre d’eau avant de continuer.',
+  'Tu as bu récemment ? Un verre d’eau, c’est 250 ml de plus vers ton objectif.',
+  'L’eau aide la récupération après l’effort : un verre maintenant.',
+];
+
+/** Mot selon l'heure : petit déjeuner le matin, collation l'après-midi, repas à midi et le soir. */
+function motManger(h: number): { titre: string; corps: string } {
+  if (h < 10) return { titre: 'Pense à ton petit déjeuner', corps: 'Un petit déjeuner avec des protéines aide à tenir jusqu’à midi.' };
+  if (h < 12) return { titre: 'Petite collation ?', corps: 'Un fruit ou un yaourt si tu as faim : ça évite d’arriver affamé·e au déjeuner.' };
+  if (h < 15) return { titre: 'C’est l’heure de déjeuner', corps: 'Ne saute pas ton repas : ton énergie de l’après-midi en dépend.' };
+  if (h < 19) return { titre: 'Pense à ta collation', corps: 'Un fruit, une poignée d’amandes ou un yaourt : ta collation prévue t’attend.' };
+  return { titre: 'Pense à dîner', corps: 'Un vrai repas ce soir, même simple : ton corps récupère pendant la nuit.' };
+}
+
+/** Rappels « bois de l'eau » et « pense à manger », répétés chaque jour aux heures choisies. */
+export function rappelsQuotidiens(prefs: PreferencesRappels): RappelQuotidien[] {
+  const sortie: RappelQuotidien[] = [];
+  const heures = (liste: string[] | undefined) => (liste ?? []).filter(heureValide).slice(0, MAX_HEURES_QUOTIDIENNES);
+  if (prefs.eau)
+    heures(prefs.heuresEau).forEach((t, i) => {
+      const [h, m] = t.split(':').map(Number);
+      sortie.push({ id: `eau-${t}`, genre: 'eau', heure: h, minute: m, titre: 'Bois un verre d’eau', corps: MOTS_EAU[i % MOTS_EAU.length], url: '/client?onglet=nutrition' });
+    });
+  if (prefs.manger)
+    heures(prefs.heuresManger).forEach((t) => {
+      const [h, m] = t.split(':').map(Number);
+      sortie.push({ id: `manger-${t}`, genre: 'manger', heure: h, minute: m, ...motManger(h), url: '/client?onglet=nutrition' });
+    });
+  return sortie;
+}
 
 export type GenreRappel = 'seance' | 'rdv' | 'repas' | 'motivation' | 'bilan';
 

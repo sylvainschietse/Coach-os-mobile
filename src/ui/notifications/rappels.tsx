@@ -15,7 +15,18 @@ import { nutrition } from '@/data/nutrition';
 import { suiviHebdo } from '@/data/suivi-hebdo';
 import { aujourdhuiParis } from '@/domain/entrainement';
 import type { Entry } from '@/domain/nutrition/personnel';
-import { heureValide, planifierRappels, rappelsAFaire, type ContexteRappels, type PreferencesRappels, type Rappel } from '@/domain/rappels';
+import {
+  heureValide,
+  lireHeures,
+  MAX_HEURES_QUOTIDIENNES,
+  planifierRappels,
+  rappelsAFaire,
+  rappelsQuotidiens,
+  texteHeures,
+  type ContexteRappels,
+  type PreferencesRappels,
+  type Rappel,
+} from '@/domain/rappels';
 import { lundiCourant } from '@/domain/suivi-hebdo';
 import type { MomentRepas } from '@/domain/types';
 import { enregistrerPreferences, inscrireMessages, lirePreferences, programmerRappels } from '@/lib/rappels';
@@ -63,7 +74,7 @@ async function contexte(clientId: string, prenom: string) {
 export async function replanifier(clientId: string, prenom: string, demander = false) {
   if (Platform.OS === 'web') return 0;
   const { prefs, ctx } = await contexte(clientId, prenom);
-  return programmerRappels(planifierRappels(prefs, ctx), demander);
+  return programmerRappels(planifierRappels(prefs, ctx), demander, rappelsQuotidiens(prefs));
 }
 
 /** Pour la cloche : les rappels d'aujourd'hui déjà passés et toujours à faire. */
@@ -126,6 +137,8 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
   const [etat, setEtat] = useState<'repos' | 'envoi' | 'ok'>('repos');
   const [erreur, setErreur] = useState('');
   const [nb, setNb] = useState<number>();
+  const [texteEau, setTexteEau] = useState<string>();
+  const [texteManger, setTexteManger] = useState<string>();
   const valeur = p ?? prefs.donnee;
   if (!valeur) return <Chargement />;
 
@@ -144,10 +157,20 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
 
   const enregistrer = async () => {
     if (!heureValide(valeur.heureDejeuner) || !heureValide(valeur.heureDiner)) return setErreur('Heure illisible : écris-la comme 13:30.');
+    const heuresEau = texteEau === undefined ? valeur.heuresEau : lireHeures(texteEau);
+    const heuresManger = texteManger === undefined ? valeur.heuresManger : lireHeures(texteManger);
+    if (!heuresEau || !heuresManger) return setErreur('Heure illisible : sépare les heures par des virgules, comme 10:00, 15:30.');
+    if (heuresEau.length > MAX_HEURES_QUOTIDIENNES || heuresManger.length > MAX_HEURES_QUOTIDIENNES)
+      return setErreur(`${MAX_HEURES_QUOTIDIENNES} heures au plus par rappel.`);
+    if ((valeur.eau && !heuresEau.length) || (valeur.manger && !heuresManger.length)) return setErreur('Indique au moins une heure.');
+    const aEnregistrer = { ...valeur, heuresEau, heuresManger };
+    setP(aEnregistrer);
+    setTexteEau(undefined);
+    setTexteManger(undefined);
     setErreur('');
     setEtat('envoi');
     try {
-      await enregistrerPreferences(clientId, valeur);
+      await enregistrerPreferences(clientId, aEnregistrer);
       setNb(await replanifier(clientId, prenom, true));
       await inscrireMessages(true);
       permission.recharger();
@@ -189,11 +212,45 @@ export function ReglagesNotifications({ clientId, prenom }: { clientId: string; 
             </View>
           </View>
         )}
+        <View style={{ gap: 2 }}>
+          <CaseACocher libelle="Boire de l’eau" valeur={!!valeur.eau} onChange={(eau) => changer({ eau })} />
+          <Texte doux style={{ fontSize: 13, marginLeft: 32 }}>
+            Tous les jours{valeur.heuresEau?.length ? ` à ${texteHeures(valeur.heuresEau)}` : ''} : « Bois un verre d’eau ».
+          </Texte>
+        </View>
+        {valeur.eau && (
+          <Saisie
+            libelle="Heures des rappels d’eau"
+            valeur={texteEau ?? (valeur.heuresEau ?? []).join(', ')}
+            onChange={(t) => {
+              setTexteEau(t);
+              setEtat('repos');
+            }}
+            placeholder="10:00, 12:30, 15:00, 17:30"
+          />
+        )}
+        <View style={{ gap: 2 }}>
+          <CaseACocher libelle="Penser à manger" valeur={!!valeur.manger} onChange={(manger) => changer({ manger })} />
+          <Texte doux style={{ fontSize: 13, marginLeft: 32 }}>
+            Tous les jours{valeur.heuresManger?.length ? ` à ${texteHeures(valeur.heuresManger)}` : ''} : petit déjeuner, collation ou repas, selon l’heure.
+          </Texte>
+        </View>
+        {valeur.manger && (
+          <Saisie
+            libelle="Heures des rappels de repas"
+            valeur={texteManger ?? (valeur.heuresManger ?? []).join(', ')}
+            onChange={(t) => {
+              setTexteManger(t);
+              setEtat('repos');
+            }}
+            placeholder="08:00, 16:30"
+          />
+        )}
         {!!erreur && <Texte style={{ fontSize: 14, color: couleurs.rouge }}>{erreur}</Texte>}
         <Bouton libelle="Enregistrer" onPress={enregistrer} chargement={etat === 'envoi'} />
         {etat === 'ok' && (
           <Texte style={{ fontSize: 14, color: couleurs.vert }}>
-            {nb ? `C’est noté : ${nb} rappel${nb > 1 ? 's' : ''} prévu${nb > 1 ? 's' : ''} pour les deux prochaines semaines.` : 'C’est noté.'}
+            {nb ? `C’est noté : ${nb} rappel${nb > 1 ? 's' : ''} programmé${nb > 1 ? 's' : ''} sur ce téléphone.` : 'C’est noté.'}
           </Texte>
         )}
       </Carte>
