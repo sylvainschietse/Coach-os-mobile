@@ -64,6 +64,19 @@ describe('rappels du client', () => {
     expect(new Set(r.map((x) => x.corps)).size).toBe(4);
   });
 
+  it('ne félicite que si le client s’est vraiment entraîné, et seulement pour le prochain mot', () => {
+    const sans = planifierRappels({ ...rien, motivation: true }, base);
+    expect(sans.some((x) => ['Bien joué', 'Fier de toi'].includes(x.titre))).toBe(false);
+    expect(sans.some((x) => /bien joué|bravo|fier/i.test(x.corps))).toBe(false);
+    const actif = { ...base, seances: [{ id: 's1', titre: 'Haut du corps', derniereRealisation: '2026-11-01T17:00:00Z' }] };
+    const avec = planifierRappels({ ...rien, motivation: true }, actif);
+    expect(['Bien joué', 'Fier de toi']).toContain(avec[0].titre);
+    expect(avec.slice(1).some((x) => ['Bien joué', 'Fier de toi'].includes(x.titre))).toBe(false);
+    // Une séance d'il y a plus d'une semaine ne compte pas.
+    const ancien = { ...base, seances: [{ id: 's1', titre: 'Haut du corps', derniereRealisation: '2026-10-20T17:00:00Z' }] };
+    expect(['Bien joué', 'Fier de toi']).not.toContain(planifierRappels({ ...rien, motivation: true }, ancien)[0].titre);
+  });
+
   it('rappelle le bilan le dimanche à 18 h, sauf s’il est déjà rempli cette semaine', () => {
     expect(planifierRappels({ ...rien, bilan: true }, base).map((x) => x.id)).toEqual(['bilan-2026-11-08', 'bilan-2026-11-15']);
     expect(planifierRappels({ ...rien, bilan: true }, { ...base, bilanFait: true }).map((x) => x.id)).toEqual(['bilan-2026-11-15']);
