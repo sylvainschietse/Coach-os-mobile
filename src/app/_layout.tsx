@@ -66,6 +66,8 @@ function Navigation() {
         <Stack.Screen name="client/tuto" options={{ headerShown: false, title: 'Tuto' }} />
         <Stack.Screen name="client/notifications" options={{ title: 'Mes notifications' }} />
         <Stack.Screen name="coach/index" options={{ headerShown: false, title: 'CoachGo' }} />
+        <Stack.Screen name="coach/aide" options={{ title: 'Aide' }} />
+        <Stack.Screen name="coach/tuto" options={{ headerShown: false, title: 'Tuto' }} />
         <Stack.Screen name="coach/client/[id]" options={{ title: 'Suivi' }} />
         <Stack.Screen name="coach/contact/[id]" options={{ title: 'Fiche contact' }} />
         <Stack.Screen name="coach/seance/[id]" options={{ title: 'Séance' }} />

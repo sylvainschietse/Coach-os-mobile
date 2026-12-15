@@ -1,7 +1,7 @@
 // Les tutos vidéo de la rubrique Aide : la liste vient de la table « tutos » (modifiable sans nouvelle version de
 // l'appli), avec la liste livrée dans l'appli en démo ou si la table est vide. Les vidéos ne sont jamais embarquées :
 // elles sont lues dans le compartiment public « tutos » au moment où on les ouvre.
-import { adresseTuto, ranger, TUTOS_PAR_DEFAUT, type PublicTuto, type Tuto } from '@/domain/tutos';
+import { adresseTuto, pourRole, ranger, tutosParDefaut, type PublicTuto, type RoleAide, type Tuto } from '@/domain/tutos';
 
 import { supabase } from './supabase';
 
@@ -18,15 +18,17 @@ interface LigneTuto {
   pour: string | null;
 }
 
-const PUBLICS: PublicTuto[] = ['tous', 'nutrition', 'cycle'];
+const PUBLICS: PublicTuto[] = ['tous', 'nutrition', 'cycle', 'coach'];
 
 export const tutos = {
-  async lister(): Promise<Tuto[]> {
-    if (!supabase) return TUTOS_PAR_DEFAUT;
+  /** Les tutos du client, ou ceux du coach. */
+  async lister(role: RoleAide = 'client'): Promise<Tuto[]> {
+    const parDefaut = tutosParDefaut(role);
+    if (!supabase) return parDefaut;
     const { data, error } = await supabase.from('tutos').select('id, ordre, titre, explication, duree_secondes, video, image, pour').order('ordre');
     // Table pas encore créée ou vide : la liste livrée avec l'appli plutôt qu'une page vide.
-    if (error || !data?.length) return TUTOS_PAR_DEFAUT;
-    return ranger(
+    if (error || !data?.length) return parDefaut;
+    const liste = pourRole(ranger(
       (data as LigneTuto[]).map((l) => ({
         id: l.id,
         ordre: l.ordre,
@@ -37,7 +39,8 @@ export const tutos = {
         image: l.image ?? undefined,
         pour: PUBLICS.includes(l.pour as PublicTuto) ? (l.pour as PublicTuto) : 'tous',
       })),
-    );
+    ), role);
+    return liste.length ? liste : parDefaut;
   },
   adresse: (chemin?: string) => adresseTuto(chemin, BASE),
 };

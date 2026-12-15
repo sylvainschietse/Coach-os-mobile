@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CalendarCheck,
   CalendarDays,
+  CircleHelp,
   ChartColumnIncreasing,
   Dumbbell,
   House,
@@ -36,6 +37,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 import { useRetourAndroid } from '@/lib/retour-android';
 import { ecranParentCoach } from '@/domain/retour-coach';
 import { AgendaCoach } from '@/ui/agenda/agenda-coach';
+import { BienDemarrer } from '@/ui/aide/bien-demarrer';
 import { DefisCoach } from '@/ui/defis';
 import { DefilementClavier } from '@/ui/clavier';
 import { RecettesCoach } from '@/ui/alimentation/nutrition-coach';
@@ -253,6 +255,7 @@ export default function EspaceCoach() {
         <>
           {/* « Voir son appli » depuis la fiche : l'appli telle que ce client la voit, et le retour à l'espace coach. */}
           {params.apercu && <CommutateurApercu valeur="client" onChange={() => router.setParams({ apercu: undefined })} />}
+          {!params.apercu && <BoutonIcone icone={CircleHelp} nom="Aide et tutos vidéo" onPress={() => router.push('/coach/aide')} />}
           {!params.apercu && <BoutonCloche />}
           {!params.apercu && <BoutonMessages nonLus={nonLus} onPress={() => naviguer('crm', 'Messages')} />}
           {/* Zite gérait la session hors de l'app : sans ce bouton, impossible de changer de compte. */}
@@ -532,6 +535,7 @@ function Crm({
             <BoutonContour libelle="Réessayer" onPress={vue.recharger} />
           </Carte>
         )}
+        {rubrique === 'Accueil' && <BienDemarrer />}
         {rubrique === 'Accueil' &&
           (vue.donnee ? (
             <VueEnsemble
