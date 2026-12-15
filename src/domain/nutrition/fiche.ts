@@ -1,4 +1,4 @@
-import type { Conservation, Etape } from './recettes';
+import type { Conservation, Etape, Ingredient, Recipe, Variant } from './recettes';
 
 /** « 1 h 30 », « 45 min ». */
 export function duree(min: number) {
@@ -42,4 +42,48 @@ export function texteTemps(etapes: Etape[]) {
 export function texteConservation(c: Conservation, cuit = true) {
   const frigo = c.frigo <= 1 ? 'À manger dans la journée' : `Se garde ${c.frigo} jours au frigo (boîte fermée${cuit ? ', refroidi en moins de 2 h' : ''})`;
   return `${frigo} · ${c.congel ? 'se congèle' : 'ne se congèle pas'}. ${c.rechauffer}`;
+}
+
+const FRACTIONS: [number, string][] = [
+  [0.25, '¼'],
+  [1 / 3, '⅓'],
+  [0.5, '½'],
+  [2 / 3, '⅔'],
+  [0.75, '¾'],
+];
+const virgule = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+
+/** Nombre lisible en cuisine : fractions pour les pièces et les cuillères, arrondi au gramme ou à 5 g au-delà de 100 g. */
+export function nombreLisible(q: number, unite: string) {
+  if (unite === 'ml' && q >= 10) return virgule(q < 100 ? Math.round(q / 5) * 5 : Math.round(q / 10) * 10);
+  if (unite === 'g' || unite === 'ml') {
+    if (q >= 100) return virgule(Math.round(q / 5) * 5);
+    if (q >= 10) return virgule(Math.round(q));
+    return virgule(Math.max(0.5, Math.round(q * 2) / 2));
+  }
+  const entier = Math.floor(q + 0.08),
+    reste = q - entier;
+  const [v, f] = FRACTIONS.reduce((m, x) => (Math.abs(reste - x[0]) < Math.abs(reste - m[0]) ? x : m));
+  if (reste < 0.09) return String(Math.max(entier, 0) || '¼');
+  if (Math.abs(reste - v) < 0.09) return entier ? `${entier} ${f}` : f;
+  return virgule(Math.round(q * 2) / 2);
+}
+
+/** « 200 g », « ½ c. à café », « ≈ 6 ml », « selon ton goût ». */
+export function quantiteTexte(i: Pick<Ingredient, 'quantity' | 'unit' | 'amountApprox'>, portions = 1) {
+  if (i.quantity === null || i.quantity === undefined) return 'selon ton goût';
+  if (i.unit.startsWith('c. à') && i.quantity * portions < 0.2) return 'une pincée';
+  const u = i.unit === 'pièce' ? '' : ' ' + i.unit;
+  return (i.amountApprox ? '≈ ' : '') + nombreLisible(i.quantity * portions, i.unit) + u;
+}
+
+/** Ingrédients à sortir pour chaque étape. Vide pour une version qui a ses propres étapes. */
+export function ingredientsDesEtapes(r: Recipe, v: Variant): Ingredient[][] {
+  if (v.steps || !r.etapes || v.ingredients.length !== r.variants[0].ingredients.length) return [];
+  return r.etapes.map((e) => (e.ing ?? []).map((k) => v.ingredients[k]).filter(Boolean));
+}
+
+/** Gâteau, cake, muffins : ça se cuit en entier. Les étapes donnent alors les quantités du moule entier, pas d'une part. */
+export function seCuitEnEntier(r: Pick<Recipe, 'meals' | 'method' | 'yield'>) {
+  return r.method === 'Four' && !r.meals.includes('plat') && r.yield > 1;
 }
