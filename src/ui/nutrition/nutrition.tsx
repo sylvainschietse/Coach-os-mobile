@@ -473,12 +473,19 @@ export function NutritionProfil({ clientId, coach = false, optionNutrition = tru
                         <Selecteur libelle="Repas par jour" options={REPAS} valeur={String(f.repas)} onChange={(v) => brouillon({ ...f, repas: Number(v) }, m)} />
                       </Cellule>
                     </Grille>
-                    {choix('regime', 'Mon régime alimentaire', REGIMES)}
                     <ChoixMultiple
-                      libelle="Régimes « sans … » et intolérances"
-                      choix={REGIMES_SANS.map((r) => r.libelle)}
-                      valeurs={REGIMES_SANS.filter((r) => (f.sans ?? []).includes(r.cle)).map((r) => r.libelle)}
-                      onChange={(l) => brouillon({ ...f, sans: REGIMES_SANS.filter((r) => l.includes(r.libelle)).map((r) => r.cle) }, m)}
+                      libelle="Mon régime alimentaire"
+                      choix={[...REGIMES.filter((r) => r.cle !== 'aucun' && (r.cle !== 'autre' || f.regime === 'autre')).map((r) => r.libelle), ...REGIMES_SANS.map((r) => r.libelle)]}
+                      valeurs={[
+                        ...REGIMES.filter((r) => r.cle !== 'aucun' && r.cle === f.regime).map((r) => r.libelle),
+                        ...REGIMES_SANS.filter((r) => (f.sans ?? []).includes(r.cle)).map((r) => r.libelle),
+                      ]}
+                      onChange={(l) => {
+                        // Végétarien, végétalien, pescétarien : un seul à la fois (le dernier touché). Les « sans … » se cumulent.
+                        const regimes = REGIMES.filter((r) => r.cle !== 'aucun' && l.includes(r.libelle)).map((r) => r.cle as Preferences['regime']);
+                        const regime = regimes.find((r) => r !== f.regime) ?? regimes[0] ?? 'aucun';
+                        brouillon({ ...f, regime, sans: REGIMES_SANS.filter((r) => l.includes(r.libelle)).map((r) => r.cle) }, m);
+                      }}
                     />
                     <Text style={doux}>
                       Repérés dans les ingrédients et les allergènes des recettes : c’est un repère, pas une certification. Vérifie toujours les étiquettes,
