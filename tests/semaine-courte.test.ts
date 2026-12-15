@@ -37,7 +37,7 @@ describe('semaine proposée et liste de courses courte', () => {
       [],
       '2026-12-14',
     );
-    expect(texte.split('\n').slice(2)).toEqual(['- Courgettes : 3 courgettes', '', 'À vérifier dans le placard :', '- Huile d’olive : 1 bouteille']);
+    expect(texte.split('\n').slice(2)).toEqual(['🥕 *Fruits et légumes*', '☐ Courgettes : *3 courgettes*', '', '🧂 *Placard : à vérifier chez toi*', '☐ Huile d’olive : *1 bouteille*']);
   });
 
   it('foyer : chaque adulte ajoute une portion par repas, un enfant une demi', () => {
