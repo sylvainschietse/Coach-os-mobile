@@ -13,7 +13,8 @@ import { nouvelId } from '@/lib/identifiant';
 import { salleDe } from '@/domain/salle-sport';
 
 import { BoutonContour, Hero, Selecteur, SousNav, type OngletDef } from '../coque';
-import { CaseACocher, Cellule, Grille, Repliable, Saisie } from '../crm/dossier';
+import { CaseACocher, Cellule, ChoixMultiple, Grille, Repliable, Saisie } from '../crm/dossier';
+import { REGIMES_SANS } from '@/domain/nutrition/recettes';
 import { Action, Etat, ts } from '../entrainement/commun';
 import { Puce, Puces } from '../composants';
 import { CaloriesDuJour, TuilesDuJour } from '../suivi/calories-jour';
@@ -472,7 +473,24 @@ export function NutritionProfil({ clientId, coach = false, optionNutrition = tru
                         <Selecteur libelle="Repas par jour" options={REPAS} valeur={String(f.repas)} onChange={(v) => brouillon({ ...f, repas: Number(v) }, m)} />
                       </Cellule>
                     </Grille>
-                    {choix('regime', 'Mon régime alimentaire', REGIMES)}
+                    <ChoixMultiple
+                      libelle="Mon régime alimentaire"
+                      choix={[...REGIMES.filter((r) => r.cle !== 'aucun' && (r.cle !== 'autre' || f.regime === 'autre')).map((r) => r.libelle), ...REGIMES_SANS.map((r) => r.libelle)]}
+                      valeurs={[
+                        ...REGIMES.filter((r) => r.cle !== 'aucun' && r.cle === f.regime).map((r) => r.libelle),
+                        ...REGIMES_SANS.filter((r) => (f.sans ?? []).includes(r.cle)).map((r) => r.libelle),
+                      ]}
+                      onChange={(l) => {
+                        // Végétarien, végétalien, pescétarien : un seul à la fois (le dernier touché). Les « sans … » se cumulent.
+                        const regimes = REGIMES.filter((r) => r.cle !== 'aucun' && l.includes(r.libelle)).map((r) => r.cle as Preferences['regime']);
+                        const regime = regimes.find((r) => r !== f.regime) ?? regimes[0] ?? 'aucun';
+                        brouillon({ ...f, regime, sans: REGIMES_SANS.filter((r) => l.includes(r.libelle)).map((r) => r.cle) }, m);
+                      }}
+                    />
+                    <Text style={doux}>
+                      Repérés dans les ingrédients et les allergènes des recettes : c’est un repère, pas une certification. Vérifie toujours les étiquettes,
+                      et demande l’avis d’un diététicien pour un régime pauvre en FODMAP.
+                    </Text>
                     {TEXTES.map(([k, l, max]) => (
                       <Saisie key={k} libelle={l} long max={max} valeur={f[k]} desactive={occupe} onChange={(v) => brouillon({ ...f, [k]: v }, m)} />
                     ))}

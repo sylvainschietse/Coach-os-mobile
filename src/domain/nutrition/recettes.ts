@@ -251,9 +251,62 @@ export function dietFits(v: Variant, diet: string) {
     );
   return true;
 }
+/** Régimes « sans … » : repérés dans les allergènes et les ingrédients des recettes. Un repère, pas une certification. */
+export const REGIMES_SANS: { cle: Preferences['sans'][number]; libelle: string }[] = [
+  { cle: 'gluten', libelle: 'Sans gluten' },
+  { cle: 'lactose', libelle: 'Sans lactose' },
+  { cle: 'arachide', libelle: 'Sans arachide' },
+  { cle: 'fruitsCoque', libelle: 'Sans fruits à coque' },
+  { cle: 'oeuf', libelle: 'Sans œuf' },
+  { cle: 'soja', libelle: 'Sans soja' },
+  { cle: 'poisson', libelle: 'Sans poisson ni fruits de mer' },
+  { cle: 'fodmap', libelle: 'Pauvre en FODMAP' },
+];
+const allergenesSans: Record<string, string[]> = {
+  gluten: ['Gluten'],
+  lactose: ['Lait'],
+  arachide: ['Arachide'],
+  fruitsCoque: ['Fruits à coque'],
+  oeuf: ['Œuf'],
+  soja: ['Soja'],
+  poisson: ['Poisson', 'Crustacés', 'Mollusques'],
+};
+// Aliments riches en FODMAP selon les repères de l'université Monash (ail, oignon, blé, légumineuses, certains fruits,
+// lactose, miel…). La liste sert à écarter les recettes qui en contiennent ; elle ne remplace pas un diététicien.
+const FODMAP =
+  /\b(garlic|ail|onions?|oignons?|shallots?|echalotes?|leeks?|poireaux?|wheat|ble|flour|farine|bread|pain|pasta|pates|spaghetti|linguine|penne|noodles?|couscous|bulgur|barley|orge|rye|seigle|tortillas?|wraps?|pittas?|pitas?|naan|beans?|haricots?|lentils?|lentilles?|chickpeas?|pois chiches?|hummus|houmous|peas|petits pois|edamame|apples?|pommes?|pears?|poires?|mangoe?s?|watermelon|pasteque|cherr(y|ies)|cerises?|peach(es)?|peches?|plums?|prunes?|apricots?|abricots?|dates?|dattes?|raisins|sultanas|figs?|figues?|honey|miel|agave|milk|lait|yogh?urt|yaourts?|cream|creme|ricotta|cottage|mascarpone|mushrooms?|champignons?|cauliflower|chou-fleur|asparagus|asperges?|artichokes?|artichauts?|cashews?|cajou|pistachios?|pistaches?|celery|celeri|sweetcorn|mais|inulin|sorbitol|filo|phyllo|pastry|pate filo|pate feuilletee|pate brisee|blackberr(y|ies)|mures?|black forest|foret noire|mixed berries|dried fruits?|fruits secs)\b/;
+const SANS_LACTOSE = /\b(lactose[- ]free|sans lactose|almond|amande|oat milk|soy|soja|coconut|coco|rice milk)\b/;
+const fodmapsDe = new WeakMap<Variant, boolean>();
+export function richeEnFodmap(v: Variant) {
+  let r = fodmapsDe.get(v);
+  if (r === undefined) {
+    r = v.ingredients.some((i) => {
+      if (i.optional) return false;
+      const t = normeMemo(i.label + ' ' + i.original);
+      // Laits végétaux, beurre de cacahuète, oignon nouveau (partie verte), pain au levain : repères bas en FODMAP.
+      const s = t.replace(/\b(lait|milk|yogh?urt|yaourt|creme|cream)s? (d'|de |of )?(amande|almond|avoine|oat|soja|soy|coco|coconut|riz|rice)/g, '').replace(/peanut butter|beurre de cacahuete|spring onions?|oignons? nouveaux?|sourdough|levain|green beans?|haricots? verts?|maple|erable|pommes? de terre|potato(es)?|cider vinegar|vinaigre de cidre|sans gluten|gluten[- ]free|lactose[- ]free|sans lactose|buckwheat|sarrasin|rice (noodles?|flour)|farine de riz|nouilles? de riz|coconut cream|creme de coco/g, '');
+      return FODMAP.test(s) && !(/\b(milk|lait|yogh?urt|yaourt)\b/.test(s) && SANS_LACTOSE.test(t));
+    });
+    fodmapsDe.set(v, r);
+  }
+  return r;
+}
+export function sansFits(v: Variant, sans: readonly string[] = []) {
+  return sans.every((k) =>
+    k === 'fodmap' ? !richeEnFodmap(v) : !v.ingredients.some((i) => !i.optional && (allergenesSans[k] || []).some((a) => i.allergens.includes(a))),
+  );
+}
+/** Le goût d'une recette du matin ou d'une collation : salée (œufs, tartinades, dips) ou sucrée. */
+const SALE = /\b(dip|guacamole|houmous|hummus|bruschettas?|tartinade|pate|omelette|frittatas?|oeufs?)\b/;
+export function goutDe(r: Recipe): 'sucre' | 'sale' {
+  if (r.meals.includes('sale')) return 'sale';
+  if (r.meals.includes('sucre')) return 'sucre';
+  return SALE.test(normeMemo(r.name + ' ' + r.id.replace(/-/g, ' '))) ? 'sale' : 'sucre';
+}
 export function compatible(r: Recipe, v: Variant, p: Preferences, month = new Date().getMonth() + 1) {
   return (
     dietFits(v, p.regime) &&
+    sansFits(v, p.sans) &&
     !excluded(v, p.exclut) &&
     !excluded(v, p.allergies, true) &&
     (!p.saison || inSeason(v, month)) &&
@@ -305,11 +358,24 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
   );
   const slots =
     p.repas === 1 ? ['plat'] : p.repas === 2 ? ['plat', 'plat'] : ['breakfast', 'plat', 'plat', ...Array(Math.max(0, p.repas - 3)).fill('collation')];
+  // Petit-déjeuner et collations : sucrés, salés ou les deux, comme choisi dans les options de la semaine.
+  const auGout = (r: Recipe, choix: Preferences['petitDej'] = 'les2') => choix === 'les2' || goutDe(r) === choix;
   const groups = slots.map((s) =>
-    pool.filter((x) => (s === 'breakfast' ? x.recipe.meals.some((m) => ['sucre', 'sale'].includes(m)) : x.recipe.meals.includes(s))),
+    pool.filter((x) =>
+      s === 'breakfast'
+        ? x.recipe.meals.some((m) => ['sucre', 'sale'].includes(m)) && auGout(x.recipe, p.petitDej)
+        : x.recipe.meals.includes(s) && (s !== 'collation' || auGout(x.recipe, p.collation)),
+    ),
   );
   if (groups.some((g) => !g.length))
-    throw Error('Pas assez de recettes compatibles pour chaque repas. Ajoute des recettes manuellement ou ajuste les préférences.');
+    throw Error(
+      'Pas assez de recettes compatibles pour chaque repas. Élargis tes options (petit-déjeuner, collation, régimes « sans… ») ou ajoute des recettes manuellement.',
+    );
+  const style = p.style ?? 'economique';
+  // Anti-gaspi : le dîner est cuisiné en double et ses restes font le déjeuner du lendemain.
+  const iDejeuner = slots.indexOf('plat'),
+    iDiner = slots.lastIndexOf('plat'),
+    restes = style === 'antigaspi' && iDiner > iDejeuner;
   const target = targetNutrition(t);
   let state = Date.now() % 2147483647;
   const random = () => {
@@ -341,9 +407,16 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
     }
     return s;
   };
-  // Peu de recettes pour la semaine, cuisinées plusieurs fois (restes du dîner, même petit-déjeuner) :
-  // une liste de courses plus courte et moins de gaspillage, comme le batch cooking.
-  const taille: Record<string, number> = { breakfast: 2, collation: 2, plat: slots.filter((s) => s === 'plat').length >= 2 ? 5 : 4 };
+  // Économique : peu de recettes pour la semaine, cuisinées plusieurs fois (même petit-déjeuner, mêmes plats) :
+  // une liste de courses plus courte, comme le batch cooking. Varié : une recette différente à chaque repas, autant
+  // que possible. Anti-gaspi : un dîner différent chaque soir, dont les restes font le déjeuner du lendemain.
+  const nbPlats = slots.filter((s) => s === 'plat').length;
+  const taille: Record<string, number> =
+    style === 'varie'
+      ? { breakfast: 7, collation: 7 * Math.max(1, slots.filter((s) => s === 'collation').length), plat: 7 * nbPlats }
+      : style === 'antigaspi' && restes
+        ? { breakfast: 2, collation: 2, plat: 8 }
+        : { breakfast: 2, collation: 2, plat: nbPlats >= 2 ? 5 : 4 };
   const semaine = () => {
     used.clear();
     const menus = new Map<string, Candidat[]>();
@@ -356,17 +429,21 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
     // Chaque recette au plus autant de fois qu'il faut pour couvrir la semaine, pour garder un peu de variété.
     const plafond = (type: string) => Math.ceil((7 * slots.filter((s) => s === type).length) / menus.get(type)!.length);
     const plan: Plan = [];
-    let valeurSemaine = 0;
+    let valeurSemaine = 0,
+      dinerVeille: Candidat | null = null;
     for (let d = 0; d < 7; d++) {
-      const ranked = slots.map((type) => {
+      const ranked = slots.map((type, s) => {
+        if (restes && s === iDejeuner && dinerVeille) return [dinerVeille];
         const menu = menus.get(type)!,
           libres = menu.filter((x) => (used.get(x.recipeId) || 0) < plafond(type));
-        return libres.length ? libres : menu;
+        // Varié : toutes les recettes restent possibles, une recette déjà servie coûte plus cher (voir plus bas).
+        return style === 'varie' ? menu : libres.length ? libres : menu;
       });
+      let bestChoisis: Candidat[] = [];
       let best: Meal[] = [],
         bestScore = Infinity,
         bestEcart = 0;
-      for (let attempt = 0; attempt < 35; attempt++) {
+      for (let attempt = 0; attempt < (style === 'varie' ? 90 : 35); attempt++) {
         const pris = new Set<string>();
         // Pas deux fois la même recette le même jour.
         const choisis = ranked.map((g) => {
@@ -393,10 +470,11 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
             q[s] = choix;
           }
         const e = ecart(c, q),
-          value = e + choisis.reduce((v, x) => v + (used.get(x.recipeId) || 0) * 0.025, 0);
+          value = e + choisis.reduce((v, x) => v + (used.get(x.recipeId) || 0) * (style === 'varie' ? 0.15 : 0.025), 0);
         if (value < bestScore) {
           bestScore = value;
           bestEcart = e;
+          bestChoisis = choisis;
           let dayMain = 0;
           best = choisis.map((x, index) => ({
             recipeId: x.recipeId,
@@ -414,6 +492,7 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
         }
       }
       plan.push(best);
+      if (restes) dinerVeille = bestChoisis[iDiner];
       valeurSemaine += bestEcart;
       for (const m of best) used.set(m.recipeId, (used.get(m.recipeId) || 0) + 1);
     }
@@ -429,6 +508,11 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
   return {
     plan,
     note:
+      (style === 'varie'
+        ? 'Semaine variée : une recette différente à chaque repas autant que possible. '
+        : restes
+          ? 'Semaine anti-gaspi : cuisine le dîner en double, les restes font le déjeuner du lendemain. '
+          : 'Semaine économique : peu de recettes, cuisinées plusieurs fois, pour une liste de courses plus courte. ') +
       'Proposition automatique à relire. Les portions cherchent à rapprocher calories et macros ; aucune égalité exacte n’est garantie.' +
       (gap > 0.15 ? ' Certains jours restent à plus de 15 % de l’objectif calorique : ajuste les repas.' : ''),
   };
