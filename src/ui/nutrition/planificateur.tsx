@@ -56,6 +56,7 @@ import {
   texteListeCourses,
   type Foyer,
 } from '@/domain/nutrition/courses';
+import { listeCoursesHtml } from '@/domain/nutrition/courses-pdf';
 import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
@@ -1121,6 +1122,20 @@ function Courses({
   };
   const basculer = (cle: string) => changerCochees(pris.has(cle) ? cochees.filter((c) => c !== cle) : [...cochees, cle]);
   const message = texteListeCourses(items, cochees, semaine);
+  const [pdfListe, setPdfListe] = useState(false);
+  // La liste seule, jolie, en PDF : à envoyer par WhatsApp (pièce jointe) ou à imprimer.
+  const listePdf = async () => {
+    setPdfListe(true);
+    try {
+      const html = listeCoursesHtml(
+        { titre: 'Liste de courses', periode: periodeSemaine(semaine), articles: items, cochees, foyer: portionsFoyer(foyer) ? texteFoyer(foyer) : undefined, horsCatalogue },
+        { police: await policeTitrePdf() },
+      );
+      await ouvrirPdf(html, 'Liste de courses');
+    } finally {
+      setPdfListe(false);
+    }
+  };
   const copier = async () => {
     await Clipboard.setStringAsync(message);
     setCopie(true);
@@ -1171,6 +1186,16 @@ function Courses({
               ) : (
                 <Action variante="contour" icone={copie ? Check : Send} libelle={copie ? 'Liste copiée' : 'Copier la liste'} onPress={() => void copier()} />
               )}
+            </View>
+            <View style={{ flexGrow: 1 }}>
+              <Action
+                variante="contour"
+                icone={FileText}
+                libelle={pdfListe ? 'Préparation du PDF…' : 'Liste en PDF'}
+                nom="Liste de courses en PDF, rangée par rayon, à envoyer ou imprimer"
+                desactive={pdfListe}
+                onPress={() => void listePdf()}
+              />
             </View>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

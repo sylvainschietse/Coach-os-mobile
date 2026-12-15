@@ -242,7 +242,8 @@ export function buildGrocery(entries: { variant: Variant; portions: number; reci
   const map = new Map<string, GroceryItem>();
   for (const entry of entries)
     for (const i of entry.variant.ingredients) {
-      if (i.optional) continue;
+      // L'eau du robinet ne s'achète pas.
+      if (i.optional || i.foodKey === 'other:eau') continue;
       const brut = i.amount === null || i.amount === undefined ? null : i.amount * entry.portions,
         originalUnit = i.amountUnit || i.unit,
         product = products[i.foodKey],

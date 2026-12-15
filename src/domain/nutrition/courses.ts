@@ -20,19 +20,70 @@ export function lireCochees(brut: string | null): string[] {
 const dateCourte = (semaine: string) =>
   new Date(semaine + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
+type ArticleListe = Pick<GroceryItem, 'key' | 'label' | 'purchase'> & { needed?: string; product?: { id: string } };
+
+/** Les rayons d'un supermarché, dans l'ordre où on les traverse en général. Le placard (à vérifier chez soi) vient à part. */
+export const RAYONS = ['Fruits et légumes', 'Viandes, poissons et œufs', 'Frais : crèmerie et tofu', 'Surgelés', 'Épicerie'] as const;
+export type Rayon = (typeof RAYONS)[number];
+export const ICONES_RAYON: Record<Rayon | 'Placard', string> = {
+  'Fruits et légumes': '🥕',
+  'Viandes, poissons et œufs': '🍗',
+  'Frais : crèmerie et tofu': '🧀',
+  Surgelés: '❄️',
+  Épicerie: '🥫',
+  Placard: '🧂',
+};
+const SURGELE = /surgel|congel|frozen/;
+const EPICERIE =
+  /conserve|boite|bocal|en pot|coulis|concentre|seche|sechee|\bsecs?\b|moulu|poudre|\bpates?\b|\briz\b|quinoa|boulgour|semoule|couscous|freekeh|flocons|nouilles|farine|chapelure|lentilles|pois chiches|haricots (rouges|noirs|blancs|frits)|legumineuses|graines|noix|amandes|cacahuete|noisette|fruits a coque|chocolat|cacao|sirop|sauce|\bcoco\b|whey|proteine|\bpain|brioche|wrap|tortilla|biscuit|cereale|muesli|granola|dattes|goji|olives?\b|assaisonnement|capres|anis|gochujang|sambal|safran|\beau\b|\bjus\b/;
+const VIANDE = /poulet|dinde|boeuf|\bveau\b|porc|agneau|jambon|lardon|bacon|chorizo|saucisse|steak|saumon|thon|cabillaud|colin|merlu|eglefin|truite|crevette|poisson|fruits de mer|moules|calamar|\boeufs?\b/;
+const FRAIS = /\blait\b|yaourt|fromage|cheese|feta|parmesan|mozzarella|cheddar|ricotta|halloumi|creme|beurre|margarine|skyr|tofu|tempeh|seitan|boisson (au |a l'|d')?(soja|avoine|amande)|houmous/;
+
+/** Rayon d'un article, d'après son nom : de quoi suivre la liste dans l'ordre du magasin. */
+export function rayonDe(i: Pick<GroceryItem, 'label'>): Rayon {
+  const t = sansAccents(i.label.replace(/œ/gi, 'oe'));
+  if (SURGELE.test(t)) return 'Surgelés';
+  if (/bouillon|vinaigre|huile|sucre|miel|epice/.test(t) || EPICERIE.test(t)) return 'Épicerie';
+  if (VIANDE.test(t)) return 'Viandes, poissons et œufs';
+  if (FRAIS.test(t)) return 'Frais : crèmerie et tofu';
+  return 'Fruits et légumes';
+}
+
+/** Les articles rangés par rayon (rayons vides retirés), puis le placard. */
+export function parRayon<T extends ArticleListe>(items: T[]): { rayon: Rayon | 'Placard'; articles: T[] }[] {
+  const { aAcheter, placard } = separerPlacard(items);
+  const groupes = RAYONS.map((rayon) => ({ rayon: rayon as Rayon | 'Placard', articles: aAcheter.filter((i) => rayonDe(i) === rayon) }));
+  return [...groupes, { rayon: 'Placard' as const, articles: placard }].filter((g) => g.articles.length);
+}
+
+/** Ce que demandent les recettes, quand ça apporte quelque chose à côté de l'achat (décimales à la française). */
+export function besoinUtile(i: { needed?: string; purchase: string }): string {
+  if (!i.needed || i.needed === i.purchase || /^0 /.test(i.needed) || !/\d/.test(i.needed)) return '';
+  return i.needed.replace(/(\d)\.(\d)/g, '$1,$2');
+}
+
 /**
- * Texte de la liste à envoyer par WhatsApp ou SMS. Les articles déjà dans le panier sont laissés de côté, sauf s'ils le
- * sont tous : la liste entière part alors, pour la garder ou la passer à quelqu'un d'autre.
+ * Texte de la liste à envoyer par WhatsApp ou SMS : une case ☐ par article, rangé par rayon, avec la quantité à acheter
+ * et, quand elle diffère, la quantité nécessaire pour les recettes. Les articles déjà dans le panier sont laissés de côté,
+ * sauf s'ils le sont tous : la liste entière part alors, pour la garder ou la passer à quelqu'un d'autre.
+ * Les *astérisques* mettent en gras dans WhatsApp ; dans un SMS ils restent discrets.
  */
-export function texteListeCourses(items: (Pick<GroceryItem, 'key' | 'label' | 'purchase'> & { product?: { id: string } })[], cochees: string[], semaine: string): string {
+export function texteListeCourses(items: ArticleListe[], cochees: string[], semaine: string): string {
   const pris = new Set(cochees);
   const restants = items.filter((i) => !pris.has(i.key));
-  const { aAcheter, placard } = separerPlacard(restants.length ? restants : items);
-  const ligne = (i: Pick<GroceryItem, 'label' | 'purchase'>) => `- ${i.label} : ${i.purchase}`;
-  const lignes = [...aAcheter.map(ligne), ...(placard.length ? ['', 'À vérifier dans le placard :', ...placard.map(ligne)] : [])];
-  const titre = `Liste de courses · semaine du ${dateCourte(semaine)}`;
+  const liste = restants.length ? restants : items;
+  const ligne = (i: ArticleListe) => {
+    const besoin = besoinUtile(i) ? ` (pour les recettes : ${besoinUtile(i)})` : '';
+    return `☐ ${i.label} : *${i.purchase}*${besoin}`;
+  };
+  const blocs = parRayon(liste).flatMap((g) => [
+    '',
+    `${ICONES_RAYON[g.rayon]} *${g.rayon === 'Placard' ? 'Placard : à vérifier chez toi' : g.rayon}*`,
+    ...g.articles.map(ligne),
+  ]);
+  const titre = `🛒 *Liste de courses · semaine du ${dateCourte(semaine)}*`;
   const reste = restants.length && restants.length < items.length ? ` (${restants.length} article${restants.length > 1 ? 's' : ''} restant${restants.length > 1 ? 's' : ''})` : '';
-  return [titre + reste, '', ...lignes].join('\n');
+  return [titre + reste, ...blocs].join('\n');
 }
 
 const sansAccents = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
