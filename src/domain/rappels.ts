@@ -172,16 +172,29 @@ const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { 
 /** Jour de la semaine à Paris : 0 dimanche … 6 samedi. */
 const jourSemaine = (jour: string) => new Date(`${jour}T12:00:00Z`).getUTCDay();
 
+/** Mots d'encouragement neutres : ils ne félicitent jamais d'une chose que le client n'a peut-être pas faite. */
 export const MOTIVATIONS: { titre: string; corps: (prenom: string) => string }[] = [
-  { titre: 'Un pas après l’autre', corps: (p) => `${p}, ce que tu fais aujourd’hui construit tes résultats de demain. Continue !` },
-  { titre: 'La régularité gagne', corps: (p) => `Pas besoin d’être parfait·e, ${p} : être régulier·e suffit. Tu es sur la bonne voie.` },
-  { titre: 'Fier de toi', corps: (p) => `${p}, chaque séance faite compte. Ton coach voit tes efforts.` },
-  { titre: 'Petite victoire', corps: (p) => `Un verre d’eau, une marche, un repas noté : ${p}, chaque petite victoire te rapproche de ton objectif.` },
-  { titre: 'On lâche rien', corps: (p) => `Une semaine difficile ? C’est normal, ${p}. L’important, c’est de reprendre dès la prochaine séance.` },
+  { titre: 'Un pas après l’autre', corps: (p) => `${p}, ce que tu fais aujourd’hui construit tes résultats de demain.` },
+  { titre: 'La régularité gagne', corps: (p) => `Pas besoin d’être parfait·e, ${p} : être régulier·e suffit. Une petite séance cette semaine ?` },
+  { titre: 'Chaque séance compte', corps: (p) => `${p}, même 20 minutes de séance te rapprochent de ton objectif. Ton programme t’attend.` },
+  { titre: 'Petite victoire', corps: (p) => `Un verre d’eau, une marche, un repas noté : ${p}, chaque petite action te rapproche de ton objectif.` },
+  { titre: 'On reprend ?', corps: (p) => `Une semaine chargée ? C’est normal, ${p}. L’important, c’est de reprendre dès la prochaine séance.` },
   { titre: 'Ton objectif t’attend', corps: (p) => `${p}, souviens-toi pourquoi tu as commencé. Tu es plus fort·e que tu ne le crois.` },
-  { titre: 'Bien joué', corps: (p) => `Tu prends soin de toi, ${p}. Continue comme ça, les résultats suivent.` },
+  { titre: 'Prends soin de toi', corps: (p) => `${p}, un peu de temps pour toi aujourd’hui : une séance, une marche ou un bon repas.` },
   { titre: 'Énergie', corps: (p) => `Bouge un peu aujourd’hui, ${p} : ton corps et ton moral te diront merci.` },
 ];
+/** Félicitations : seulement quand le client s'est vraiment entraîné ces 7 derniers jours. */
+export const BRAVOS: { titre: string; corps: (prenom: string) => string }[] = [
+  { titre: 'Bien joué', corps: (p) => `Tu t’es entraîné·e cette semaine, ${p}. Continue comme ça, les résultats suivent.` },
+  { titre: 'Fier de toi', corps: (p) => `${p}, ta séance de ces derniers jours compte. Ton coach voit tes efforts.` },
+];
+
+/** Séances faites (programme ou rendez-vous réalisé avec le coach) dans les 7 jours avant cet instant. */
+function entraineRecemment(c: ContexteRappels): boolean {
+  const debut = c.maintenant.getTime() - 7 * 86_400_000;
+  const dans = (iso?: string) => !!iso && new Date(iso).getTime() >= debut && new Date(iso).getTime() <= c.maintenant.getTime();
+  return c.seances.some((s) => dans(s.derniereRealisation)) || c.rendezVous.some((r) => r.statut === 'realise' && dans(r.debut));
+}
 
 /** Tous les rappels des deux prochaines semaines, dans l'ordre, déjà passés exclus. */
 export function planifierRappels(prefs: PreferencesRappels, c: ContexteRappels): Rappel[] {
@@ -252,13 +265,19 @@ function tousLesRappels(prefs: PreferencesRappels, c: ContexteRappels): Rappel[]
   }
 
   if (prefs.motivation) {
+    const bravo = entraineRecemment(c);
+    let dejaFelicite = false;
     for (const jour of jours) {
       const js = jourSemaine(jour);
       if (js !== 2 && js !== 5) continue;
       // Un message différent à chaque fois, dans l'ordre de la liste.
       const rang = Math.floor(new Date(`${jour}T12:00:00Z`).getTime() / 86_400_000 / 7) * 2 + (js === 5 ? 1 : 0);
-      const mot = MOTIVATIONS[rang % MOTIVATIONS.length];
-      rappels.push({ id: `motivation-${jour}`, genre: 'motivation', quand: aParis(jour, '09:00'), titre: mot.titre, corps: mot.corps(prenom), url: '/client' });
+      // Le prochain mot seulement peut féliciter : on ne sait pas encore ce que le client fera d'ici les suivants.
+      const quand = aParis(jour, '09:00'),
+        prochain = !dejaFelicite && quand > c.maintenant && jour <= ajouterJours(aujourdhui, 4);
+      if (prochain) dejaFelicite = true;
+      const mot = prochain && bravo ? BRAVOS[rang % BRAVOS.length] : MOTIVATIONS[rang % MOTIVATIONS.length];
+      rappels.push({ id: `motivation-${jour}`, genre: 'motivation', quand, titre: mot.titre, corps: mot.corps(prenom), url: '/client' });
     }
   }
 
