@@ -30,6 +30,7 @@ import {
   proteinRich,
   recipeOptions,
   recipes,
+  REGIMES_SANS,
   round,
   slotLabels,
   total,
@@ -57,6 +58,7 @@ import {
   type Foyer,
 } from '@/domain/nutrition/courses';
 import { listeCoursesHtml } from '@/domain/nutrition/courses-pdf';
+import { GOUTS, lireOptionsSemaine, STYLES, type OptionsSemaine } from '@/domain/nutrition/options-semaine';
 import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
@@ -246,6 +248,25 @@ export function Planificateur({
     AsyncStorage.setItem(cleFoyer, JSON.stringify(f)).catch(() => {});
   };
 
+  // Options de la semaine (goût du petit-déjeuner et des collations, style) : gardées sur le téléphone.
+  const cleOptions = `coachos-options-semaine:${data.profilId}`;
+  const [opts, setOpts] = useState<OptionsSemaine>(() => lireOptionsSemaine(null, prefs));
+  useEffect(() => {
+    let actif = true;
+    AsyncStorage.getItem(cleOptions)
+      .then((brut) => actif && setOpts(lireOptionsSemaine(brut, prefs)))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleOptions]);
+  const changerOpts = (o: Partial<OptionsSemaine>) => {
+    const suivantes = { ...opts, ...o };
+    setOpts(suivantes);
+    AsyncStorage.setItem(cleOptions, JSON.stringify(suivantes)).catch(() => {});
+  };
+
   useEffect(() => {
     let actif = true;
     (async () => {
@@ -384,7 +405,7 @@ export function Planificateur({
   const generate = () => {
     try {
       if (!cible || !ready) return;
-      const r = generateWeek(prefs, cible, week);
+      const r = generateWeek({ ...prefs, ...opts }, cible, week);
       change(r.plan);
       setNotice(r.note);
     } catch (e) {
@@ -583,6 +604,7 @@ export function Planificateur({
               </Text>
             ) : (
               <>
+                <OptionsDeLaSemaine opts={opts} repas={prefs.repas} sans={prefs.sans ?? []} onChange={changerOpts} />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <Action
                     icone={Flame}
@@ -674,8 +696,14 @@ export function Planificateur({
                           </Pressable>
                           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                             <Pressable accessibilityRole="button" style={{ flexShrink: 1 }} onPress={() => open(r, m.variantId, m.portions, index)}>
-                              <Text style={[ts.kicker, { fontSize: 12 }]}>{m.slot ? slotLabels[m.slot] : mealLabels[r.meal]}</Text>
+                              <Text style={[ts.kicker, { fontSize: 12 }]}>
+                                {m.slot ? slotLabels[m.slot] : mealLabels[r.meal]}
+                                {m.slot === 'lunch' && day > 0 && plan[day - 1].some((x) => x.slot === 'dinner' && x.recipeId === m.recipeId) ? ' · restes d’hier soir' : ''}
+                              </Text>
                               <Text style={[ts.titre, { marginTop: 4 }]}>{r.name}</Text>
+                              {m.slot === 'dinner' && day < 6 && plan[day + 1].some((x) => x.slot === 'lunch' && x.recipeId === m.recipeId) && (
+                                <Text style={[doux, { marginTop: 4, color: couleurs.texte }]}>Cuisine-le en double : les restes font ton déjeuner de demain.</Text>
+                              )}
                               <Text style={[doux, { marginTop: 4 }]}>
                                 {mv.label} · {r.cuisine}
                               </Text>
@@ -1320,6 +1348,58 @@ function Format({ libelle, valeur, onChange }: { libelle: string; valeur: number
           onChange(Number(t.replace(',', '.')));
         }}
       />
+    </View>
+  );
+}
+
+/** Choix en boutons arrondis : un seul actif à la fois. */
+function Segments<T extends string>({ libelle, options, valeur, onChange }: { libelle: string; options: { cle: T; libelle: string }[]; valeur: T; onChange: (v: T) => void }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={[ts.texte, { fontFamily: polices.titre, color: couleurs.texte }]}>{libelle}</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={libelle} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {options.map((o) => {
+          const actif = o.cle === valeur;
+          return (
+            <Pressable
+              key={o.cle}
+              accessibilityRole="radio"
+              {...etatA11y({ checked: actif })}
+              onPress={() => onChange(o.cle)}
+              style={{
+                minHeight: 40,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: actif ? couleurs.rouge : couleurs.bordure,
+                backgroundColor: actif ? couleurs.rouge : couleurs.carte,
+              }}
+            >
+              <Text style={[ts.texte, { color: actif ? couleurs.blanc : couleurs.texte }]}>{o.libelle}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Avant « Proposer mes 7 jours » : petit-déjeuner et collations sucrés ou salés, et le style de la semaine. */
+function OptionsDeLaSemaine({ opts, repas, sans, onChange }: { opts: OptionsSemaine; repas: number; sans: string[]; onChange: (o: Partial<OptionsSemaine>) => void }) {
+  const style = STYLES.find((s) => s.cle === opts.style) ?? STYLES[1];
+  const regimes = REGIMES_SANS.filter((r) => sans.includes(r.cle)).map((r) => r.libelle);
+  return (
+    <View style={{ gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: couleurs.bordure }}>
+      <Segments libelle="Style de ma semaine" options={STYLES} valeur={opts.style} onChange={(v) => onChange({ style: v })} />
+      <Text style={doux}>{style.detail}</Text>
+      {repas >= 3 && <Segments libelle="Petit-déjeuner" options={GOUTS} valeur={opts.petitDej} onChange={(v) => onChange({ petitDej: v })} />}
+      {repas >= 4 && <Segments libelle="Collations" options={GOUTS} valeur={opts.collation} onChange={(v) => onChange({ collation: v })} />}
+      <Text style={doux}>
+        {regimes.length
+          ? `Régimes pris en compte : ${regimes.join(', ')}. Repérés dans les ingrédients, un repère et pas une certification.`
+          : 'Sans gluten, sans lactose, pauvre en FODMAP… : à choisir dans Mes objectifs.'}
+      </Text>
     </View>
   );
 }

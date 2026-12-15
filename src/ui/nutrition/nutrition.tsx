@@ -13,7 +13,8 @@ import { nouvelId } from '@/lib/identifiant';
 import { salleDe } from '@/domain/salle-sport';
 
 import { BoutonContour, Hero, Selecteur, SousNav, type OngletDef } from '../coque';
-import { CaseACocher, Cellule, Grille, Repliable, Saisie } from '../crm/dossier';
+import { CaseACocher, Cellule, ChoixMultiple, Grille, Repliable, Saisie } from '../crm/dossier';
+import { REGIMES_SANS } from '@/domain/nutrition/recettes';
 import { Action, Etat, ts } from '../entrainement/commun';
 import { Puce, Puces } from '../composants';
 import { CaloriesDuJour, TuilesDuJour } from '../suivi/calories-jour';
@@ -473,6 +474,16 @@ export function NutritionProfil({ clientId, coach = false, optionNutrition = tru
                       </Cellule>
                     </Grille>
                     {choix('regime', 'Mon régime alimentaire', REGIMES)}
+                    <ChoixMultiple
+                      libelle="Régimes « sans … » et intolérances"
+                      choix={REGIMES_SANS.map((r) => r.libelle)}
+                      valeurs={REGIMES_SANS.filter((r) => (f.sans ?? []).includes(r.cle)).map((r) => r.libelle)}
+                      onChange={(l) => brouillon({ ...f, sans: REGIMES_SANS.filter((r) => l.includes(r.libelle)).map((r) => r.cle) }, m)}
+                    />
+                    <Text style={doux}>
+                      Repérés dans les ingrédients et les allergènes des recettes : c’est un repère, pas une certification. Vérifie toujours les étiquettes,
+                      et demande l’avis d’un diététicien pour un régime pauvre en FODMAP.
+                    </Text>
                     {TEXTES.map(([k, l, max]) => (
                       <Saisie key={k} libelle={l} long max={max} valeur={f[k]} desactive={occupe} onChange={(v) => brouillon({ ...f, [k]: v }, m)} />
                     ))}

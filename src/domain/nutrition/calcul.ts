@@ -32,6 +32,13 @@ export const preferences = z.object({
   /** Objectif de coaching choisi dans le questionnaire (rééducation, préparation physique…) et sa précision. */
   objectifCoaching: z.string().max(40).default(''),
   objectifPrecision: z.string().max(300).default(''),
+  /** Régimes « sans … » repérés dans les ingrédients des recettes (un repère, pas une certification). */
+  sans: z.array(z.enum(['gluten', 'lactose', 'arachide', 'fruitsCoque', 'oeuf', 'soja', 'poisson', 'fodmap'])).max(8).default([]),
+  /** Goût du petit-déjeuner et des collations proposés : sucré, salé ou les deux. */
+  petitDej: z.enum(['les2', 'sucre', 'sale']).default('les2'),
+  collation: z.enum(['les2', 'sucre', 'sale']).default('les2'),
+  /** Style de la semaine proposée : peu de recettes (économique), une recette par repas (varié), restes du dîner le lendemain midi (anti-gaspi). */
+  style: z.enum(['economique', 'varie', 'antigaspi']).default('economique'),
 });
 export const blankPreferences = () =>
   preferences.parse({
