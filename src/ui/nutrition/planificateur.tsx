@@ -60,7 +60,7 @@ import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/
 import { ouvrirPdf } from '@/lib/pdf';
 import { policeTitrePdf } from '@/lib/police-pdf';
 import { alternativesRepas } from '@/domain/nutrition/remplacement';
-import { detailEtape, texteConservation, texteTemps } from '@/domain/nutrition/fiche';
+import { detailEtape, ingredientsDesEtapes, quantiteTexte, seCuitEnEntier, texteConservation, texteTemps } from '@/domain/nutrition/fiche';
 import { totalJour, type PlanRepas } from '@/domain/plan-repas';
 import type { MomentRepas } from '@/domain/types';
 import { brouillonsOuverts, demanderSortie, ecrireBrouillon, lireBrouillon } from '@/lib/brouillon';
@@ -98,6 +98,11 @@ const planValide = (p: unknown): p is Plan =>
 
 // Semaine du coach (plans_repas) : ses recettes viennent des 200 recettes importées (identifiants uuid v5).
 const ORIGINE = correspondance as Record<string, string>;
+// Nom d'un ingrédient sous une étape : le nom du produit, en minuscule (« farine de blé »).
+const nomCourt = (i: { foodName?: string; label: string }) => {
+  const t = i.foodName || i.label;
+  return t.charAt(0).toLowerCase() + t.slice(1);
+};
 // Et dans l'autre sens, pour retrouver la photo d'une recette (rangée par uuid).
 const UUID_DE = Object.fromEntries(Object.entries(ORIGINE).map(([uuid, cle]) => [cle, uuid]));
 const photoDe = (id: string): number | undefined => PHOTOS_RECETTES[UUID_DE[id]];
@@ -360,6 +365,8 @@ export function Planificateur({
       swapError = e instanceof Error ? e.message : 'Remplacement indisponible';
     }
   }
+  const parEtape = selected && v ? ingredientsDesEtapes(selected, v) : [];
+  const entier = !!selected && seCuitEnEntier(selected);
   const add = () => {
     if (!selected || !v || !ready || busy || swapError) return;
     if (editing === null && plan[day].length >= 12) {
@@ -920,20 +927,29 @@ export function Planificateur({
               <View key={n} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderTopWidth: n ? 1 : 0, borderTopColor: couleurs.bordure }}>
                 <View style={{ flexShrink: 1 }}>
                   <Text style={ts.texte}>{i.foodName || i.descriptionFr || i.label}</Text>
-                  <Text style={[doux, { fontSize: 12, marginTop: 2 }]}>
-                    {i.purchaseBasis}
-                    {i.amountApprox ? ' · quantité estimée à partir d’un poids moyen' : ''}
-                  </Text>
+                  {(!!i.purchaseBasis && i.purchaseBasis !== 'quantité des ingrédients') || i.amountApprox ? (
+                    <Text style={[doux, { fontSize: 12, marginTop: 2 }]}>
+                      {[i.purchaseBasis !== 'quantité des ingrédients' && i.purchaseBasis, i.amountApprox && 'quantité estimée'].filter(Boolean).join(' · ')}
+                    </Text>
+                  ) : null}
                 </View>
-                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : (i.amountApprox ? '≈ ' : '') + round(i.quantity * (portion + portionsFoyer(foyer))) + ' ' + i.unit}</Text>
+                <Text style={[ts.texte, { flexShrink: 0 }]}>{i.quantity === null ? 'À ajuster' : quantiteTexte(i, portion + portionsFoyer(foyer))}</Text>
               </View>
             ))}
           </View>
           <View style={{ gap: 12 }}>
             <Text style={ts.titre}>Préparation · étape par étape</Text>
+            {parEtape.some((l) => l.length) && (
+              <Text style={doux}>
+                {entier
+                  ? `Sous chaque étape : les ingrédients à sortir, pour la recette entière (${selected.sourceYield} parts) : elle se cuit en une fois.`
+                  : 'Sous chaque étape : les ingrédients à sortir, pesés pour tes portions.'}
+              </Text>
+            )}
             {!v.steps && !!selected.etapes && <Text style={doux}>{texteTemps(selected.etapes)}</Text>}
-            {preparationFor(selected, v, portion + portionsFoyer(foyer)).map((step, index) => {
+            {preparationFor(selected, v, entier ? Math.max(selected.yield, portion + portionsFoyer(foyer)) : portion + portionsFoyer(foyer)).map((step, index) => {
               const etape = v.steps ? undefined : selected.etapes?.[index];
+              const aSortir = parEtape[index] ?? [];
               return (
                 <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                   <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: couleurs.rouge, alignItems: 'center', justifyContent: 'center' }}>
@@ -941,6 +957,18 @@ export function Planificateur({
                   </View>
                   <View style={{ flexShrink: 1, paddingTop: 4, gap: 2 }}>
                     <Text style={[ts.texte, { lineHeight: 22 }]}>{step}</Text>
+                    {aSortir.length > 0 && (
+                      <View style={{ marginTop: 4, borderRadius: 8, backgroundColor: couleurs.discret, paddingHorizontal: 10, paddingVertical: 6, gap: 2 }}>
+                        {aSortir.map((i, k) => (
+                          <Text key={k} style={[ts.texte, { fontSize: 14 }]}>
+                            <Text style={{ fontFamily: polices.texteGras }}>
+                              {quantiteTexte(i, entier ? Math.max(selected.yield, portion + portionsFoyer(foyer)) : portion + portionsFoyer(foyer))}
+                            </Text>{' '}
+                            {nomCourt(i)}
+                          </Text>
+                        ))}
+                      </View>
+                    )}
                     {!!etape && !!detailEtape(etape) && <Text style={[doux, { fontSize: 12 }]}>{detailEtape(etape)}</Text>}
                   </View>
                 </View>

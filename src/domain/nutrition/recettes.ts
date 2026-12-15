@@ -37,7 +37,16 @@ export type Variant = {
   adapted: boolean;
 };
 export type TypeEtape = 'prep' | 'cuisson' | 'four' | 'repos' | 'assemblage';
-export type Etape = { t: string; type: TypeEtape; min: number; feu?: 'doux' | 'moyen' | 'vif'; four?: number; actif?: boolean };
+export type Etape = {
+  t: string;
+  type: TypeEtape;
+  min: number;
+  feu?: 'doux' | 'moyen' | 'vif';
+  four?: number;
+  actif?: boolean;
+  /** Ingrédients (indices) utilisés pour la première fois à cette étape : affichés dessous avec leurs quantités. */
+  ing?: number[];
+};
 export type Conservation = { frigo: number; congel: boolean; rechauffer: string };
 export type Recipe = {
   id: string;
