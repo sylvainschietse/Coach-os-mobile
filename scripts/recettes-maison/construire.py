@@ -81,3 +81,6 @@ if __name__ == '__main__':
     if '--sec' not in sys.argv:
         open(chemin, 'w').write(json.dumps(tout + nouvelles, ensure_ascii=False, separators=(',', ':')))
         print(len(tout) + len(nouvelles), 'recettes')
+        # Ingrédients sous chaque étape (etapes[].ing) : à recalculer après chaque reconstruction.
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(RACINE, 'scripts', 'etapes-ingredients', 'relier.py')], check=True)
