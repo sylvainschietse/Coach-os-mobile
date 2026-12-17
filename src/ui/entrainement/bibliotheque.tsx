@@ -1,16 +1,19 @@
-// AirtableLibrary.tsx d'origine (C09) : « Mes programmes et séances », recherche, collection, niveau, objectif,
-// séances par semaine, cartes à badges, sélection pour supprimer (50 au plus) et corbeille.
+// AirtableLibrary.tsx d'origine (C09) : « Mes programmes et séances », recherche, thèmes, filtres (collection, sport,
+// niveau, objectif, lieu, durée, séances par semaine), cartes à badges rangées par thème comme les newsletters,
+// sélection pour supprimer (50 au plus) et corbeille.
 import { ChevronRight, MoreHorizontal, Share2, SlidersHorizontal } from '@/ui/icones';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { codeModele, collectionDe, COLLECTIONS, correspondRecherche, NIVEAUX, sourceEntrainement, titreClient } from '@/domain/entrainement';
 import type { ElementCorbeille, ModeleResume } from '@/domain/entrainement-etat';
+import { classerProgramme, parTheme, sportsPresents, type CleTheme, type ThemeProgramme } from '@/domain/themes-programmes';
 import { roleWeb } from '@/lib/role-web';
 import { useCharger } from '@/lib/useCharger';
 
 import { TitreDisplay } from '../coque';
+import { Puce as PuceChoix, Puces } from '../composants';
 import { Choix, Recherche } from '../crm/dossier';
 import { couleurs, polices } from '../theme';
 import { Action, CaseSelection, Confirmation, Ligne, PhotoProgramme, Puce, ts } from './commun';
@@ -22,7 +25,7 @@ const TOUS = '';
 
 function Filtre({ libelle, valeur, options, onChange }: { libelle: string; valeur: string; options: string[]; onChange: (v: string) => void }) {
   return (
-    <View style={{ flexGrow: 1, flexBasis: 180, minWidth: 0 }}>
+    <View style={{ flexGrow: 1, flexBasis: 200, minWidth: 0 }}>
       <Choix libelle={libelle} sansLibelle choix={options} valeur={valeur || undefined} vide={`${libelle} : tous`} onChange={(v) => onChange(v ?? TOUS)} />
     </View>
   );
@@ -45,25 +48,40 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
   const [niveau, setNiveau] = useState(TOUS);
   const [objectif, setObjectif] = useState(TOUS);
   const [frequence, setFrequence] = useState(TOUS);
+  const [sport, setSport] = useState(TOUS);
+  const [lieu, setLieu] = useState(TOUS);
+  const [duree, setDuree] = useState(TOUS);
+  const [theme, setTheme] = useState<CleTheme>();
 
-  const options = (k: 'niveau' | 'objectif' | 'seancesParSemaine') => {
+  const options = (k: 'niveau' | 'objectif' | 'seancesParSemaine' | 'environnement' | 'dureeSemaines') => {
     const vals = [...new Set((donnee ?? []).map((p) => String(p[k] ?? '')).filter((v) => v && v !== '0'))];
-    return k === 'niveau' ? NIVEAUX.filter((n) => vals.includes(n)) : k === 'seancesParSemaine' ? vals.sort((a, b) => +a - +b) : vals.sort();
+    return k === 'niveau' ? NIVEAUX.filter((n) => vals.includes(n)) : k === 'seancesParSemaine' || k === 'dureeSemaines' ? vals.sort((a, b) => +a - +b) : vals.sort();
   };
-  const liste = useMemo(
+  // Tous les filtres sauf le thème : les puces de thème montrent combien chaque thème garde de programmes.
+  const filtree = useMemo(
     () =>
       (donnee ?? []).filter(
         (p) =>
           (!collection || collectionDe(p.titre) === collection) &&
+          (!sport || classerProgramme(p).sport === sport) &&
           (!niveau || p.niveau === niveau) &&
           (!objectif || p.objectif === objectif) &&
+          (!lieu || p.environnement === lieu) &&
+          (!duree || String(p.dureeSemaines ?? '') === duree) &&
           (!frequence || String(p.seancesParSemaine ?? '') === frequence) &&
           correspondRecherche(p.titre, q),
       ),
-    [donnee, q, collection, niveau, objectif, frequence],
+    [donnee, q, collection, sport, niveau, objectif, lieu, duree, frequence],
   );
+  const groupesTous = useMemo(() => parTheme(filtree), [filtree]);
+  const groupes = theme ? groupesTous.filter((g) => g.theme.cle === theme) : groupesTous;
+  const liste = groupes.flatMap((g) => g.programmes);
   const deuxColonnes = width >= 768;
-  const actifs = [collection, niveau, objectif, frequence].filter(Boolean).length;
+  // Plusieurs thèmes à l'écran : une rangée qui défile par thème. Un seul : la grille habituelle.
+  const enRangees = groupes.length > 1;
+  const largeurCarte = Math.min(340, width - 72);
+  const actifs = [collection, sport, niveau, objectif, lieu, duree, frequence].filter(Boolean).length;
+  const effacer = () => [setCollection, setSport, setNiveau, setObjectif, setLieu, setDuree, setFrequence].forEach((f) => f(TOUS));
   const [toutPartager, setToutPartager] = useState<boolean>();
   const partageables = (donnee ?? []).filter((p) => !p.copieAuteur);
   const nbPartages = partageables.filter((p) => p.partage).length;
@@ -172,10 +190,29 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
       </View>
       {filtres && (
         <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Filtre libelle="Collection" valeur={collection} options={COLLECTIONS} onChange={setCollection} />
+          <Filtre libelle="Sport" valeur={sport} options={sportsPresents(donnee ?? [])} onChange={setSport} />
           <Filtre libelle="Niveau" valeur={niveau} options={options('niveau')} onChange={setNiveau} />
           <Filtre libelle="Objectif" valeur={objectif} options={options('objectif')} onChange={setObjectif} />
+          <Filtre libelle="Lieu" valeur={lieu} options={options('environnement')} onChange={setLieu} />
+          <Filtre libelle="Durée (sem.)" valeur={duree} options={options('dureeSemaines')} onChange={setDuree} />
           <Filtre libelle="Séances/sem." valeur={frequence} options={options('seancesParSemaine')} onChange={setFrequence} />
+          <Filtre libelle="Collection" valeur={collection} options={COLLECTIONS} onChange={setCollection} />
+          {actifs > 0 && <Action petit variante="fantome" libelle="Effacer les filtres" onPress={effacer} />}
+        </View>
+      )}
+      {donnee && groupesTous.length > 1 && (
+        <View style={{ marginTop: 12 }}>
+          <Puces>
+            <PuceChoix libelle={`Tous les thèmes · ${filtree.length}`} actif={!theme} onPress={() => setTheme(undefined)} />
+            {groupesTous.map((g) => (
+              <PuceChoix
+                key={g.theme.cle}
+                libelle={`${g.theme.nom} · ${g.programmes.length}`}
+                actif={theme === g.theme.cle}
+                onPress={() => setTheme(theme === g.theme.cle ? undefined : g.theme.cle)}
+              />
+            ))}
+          </Puces>
         </View>
       )}
 
@@ -184,21 +221,42 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
           {erreur}
         </Text>
       )}
-      <View style={{ marginTop: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {!donnee && !erreur && [0, 1, 2, 3].map((i) => <View key={i} style={{ height: 128, borderRadius: 12, backgroundColor: couleurs.discret, flexBasis: deuxColonnes ? '48%' : '100%', flexGrow: 1 }} />)}
+      <View style={{ marginTop: 20, gap: 28 }}>
+        {!donnee && !erreur && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={{ height: 128, borderRadius: 12, backgroundColor: couleurs.discret, flexBasis: deuxColonnes ? '48%' : '100%', flexGrow: 1 }} />
+            ))}
+          </View>
+        )}
         {donnee && liste.length === 0 && <Text style={[ts.doux, { fontSize: 14 }]}>Aucun modèle ne correspond aux filtres.</Text>}
-        {liste.map((p) => (
-          <CarteModele
-            key={p.id}
-            p={p}
-            demi={deuxColonnes}
-            selection={selection}
-            choisi={choisis.includes(p.id)}
-            plein={choisis.length >= 50}
-            onChoisir={(v) => setChoisis((c) => (v ? [...c, p.id] : c.filter((id) => id !== p.id)))}
-            onOuvrir={() => onOuvrir(p.id)}
-          />
-        ))}
+        {groupes.map((g) => {
+          const carte = (p: ModeleResume) => (
+            <CarteModele
+              key={p.id}
+              p={p}
+              demi={deuxColonnes}
+              largeur={enRangees ? largeurCarte : undefined}
+              selection={selection}
+              choisi={choisis.includes(p.id)}
+              plein={choisis.length >= 50}
+              onChoisir={(v) => setChoisis((c) => (v ? [...c, p.id] : c.filter((id) => id !== p.id)))}
+              onOuvrir={() => onOuvrir(p.id)}
+            />
+          );
+          return (
+            <View key={g.theme.cle} style={{ gap: 12 }}>
+              <EnTeteTheme t={g.theme} nombre={g.programmes.length} />
+              {enRangees ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 16 }}>
+                  {g.programmes.map(carte)}
+                </ScrollView>
+              ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{g.programmes.map(carte)}</View>
+              )}
+            </View>
+          );
+        })}
       </View>
       <Corbeille
         coachId={coachId}
@@ -235,9 +293,24 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
   );
 }
 
+/** En-tête d'un thème, comme celui des catégories de newsletters : filet de couleur, nom, accroche, nombre. */
+function EnTeteTheme({ t, nombre }: { t: ThemeProgramme; nombre: number }) {
+  return (
+    <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: t.couleur }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontFamily: polices.texteGras, fontSize: 18, color: couleurs.texte }}>{t.nom}</Text>
+        <Text style={[ts.doux, { fontSize: 13 }]}>{t.accroche}</Text>
+      </View>
+      <Text style={{ fontFamily: polices.texteGras, fontSize: 15, color: t.couleur }}>{nombre}</Text>
+    </View>
+  );
+}
+
 function CarteModele({
   p,
   demi,
+  largeur,
   selection,
   choisi,
   plein,
@@ -246,6 +319,8 @@ function CarteModele({
 }: {
   p: ModeleResume;
   demi: boolean;
+  /** Largeur fixe, dans une rangée qui défile ; sinon la carte remplit sa colonne. */
+  largeur?: number;
   selection: boolean;
   choisi: boolean;
   plein: boolean;
@@ -253,8 +328,9 @@ function CarteModele({
   onOuvrir: () => void;
 }) {
   const source = sourceEntrainement(p.titre);
+  const sport = classerProgramme(p).sport;
   return (
-    <View style={{ flexBasis: demi ? '48%' : '100%', flexGrow: 1, minWidth: 0 }}>
+    <View style={largeur ? { width: largeur } : { flexBasis: demi ? '48%' : '100%', flexGrow: 1, minWidth: 0 }}>
       <Pressable
         accessibilityRole="button"
         onPress={onOuvrir}
@@ -271,6 +347,7 @@ function CarteModele({
         </View>
         <Ligne style={{ marginTop: 12, gap: 6 }}>
           <Puce libelle={collectionDe(p.titre)} variante="secondaire" />
+          {sport && sport !== 'Musculation' && sport !== 'Poids du corps' && <Puce libelle={sport} variante="secondaire" />}
           {p.objectif && <Puce libelle={p.objectif} variante="accent" />}
           {p.niveau && <Puce libelle={p.niveau} />}
           {!!p.seancesParSemaine && <Puce libelle={`${p.seancesParSemaine}×/sem.`} />}
