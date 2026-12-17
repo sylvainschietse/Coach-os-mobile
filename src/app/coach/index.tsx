@@ -1,4 +1,4 @@
-// Espace coach : en-tête (cloche, messages, Mon profil), cinq onglets (barre du bas sur téléphone), plus aucun sous-menu.
+// Espace coach : en-tête (cloche, messages, Mon profil), six onglets (barre du bas sur téléphone), plus aucun sous-menu.
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   Activity,
@@ -15,6 +15,7 @@ import {
   LogOut,
   MessageCircle,
   RefreshCw,
+  Salad,
   Tag,
   UserPlus,
   UserRound,
@@ -93,16 +94,19 @@ import { UniversPage } from '@/ui/univers';
 type Onglet = 'crm' | 'agenda' | 'airtable' | 'activite' | 'suivis' | 'prospects' | 'boosters' | 'bilan' | 'hebdo' | 'defis' | 'nutrition' | 'profil';
 const TOUS: Onglet[] = ['crm', 'agenda', 'airtable', 'activite', 'suivis', 'prospects', 'boosters', 'bilan', 'hebdo', 'defis', 'nutrition', 'profil'];
 /**
- * Cinq onglets, en bas sur téléphone : Aujourd'hui, Agenda, Clients (prospects, Boosters, clients actifs, bilans de la
- * semaine), Programmes (entraînement et recettes) et Activité (bilan du mois, paiements, documents sur une seule page).
+ * Six onglets, en bas sur téléphone : Aujourd'hui, Agenda, Clients (prospects, Boosters, clients actifs, bilans de la
+ * semaine), Programmes (entraînement, programmes des coachs, défis), Nutrition (recettes, analyse d'une photo d'assiette)
+ * et Activité (bilan du mois, paiements, documents sur une seule page).
  * Mon profil s'ouvre par le bouton de l'en-tête. Le suivi nutrition d'un client est dans sa fiche.
  */
-type OngletVisible = 'crm' | 'agenda' | 'clients' | 'airtable' | 'activite';
+type OngletVisible = 'crm' | 'agenda' | 'clients' | 'airtable' | 'nutrition' | 'activite';
 const ONGLETS: OngletDef<OngletVisible>[] = [
-  { cle: 'crm', libelle: 'Aujourd’hui', icone: House },
+  // Six boutons tiennent mal sur la barre du téléphone : « Aujourd'hui » y devient « Accueil ».
+  { cle: 'crm', libelle: 'Aujourd’hui', court: 'Accueil', icone: House },
   { cle: 'agenda', libelle: 'Agenda', icone: CalendarDays },
   { cle: 'clients', libelle: 'Clients', icone: Users },
   { cle: 'airtable', libelle: 'Programmes', icone: Dumbbell },
+  { cle: 'nutrition', libelle: 'Nutrition', icone: Salad },
   { cle: 'activite', libelle: 'Activité', icone: ChartColumnIncreasing },
 ];
 /** Le client avance de gauche à droite : prospect, Booster, client actif ; les bilans de la semaine sont à relire. */
@@ -111,18 +115,17 @@ const SUIVI_CLIENTS: { cle: Onglet; libelle: string }[] = [
   { cle: 'boosters', libelle: 'Boosters' },
   { cle: 'suivis', libelle: 'Clients actifs' },
   { cle: 'hebdo', libelle: 'Bilans de la semaine' },
-  { cle: 'defis', libelle: 'Défis' },
 ];
-/** Programmes : la bibliothèque d'entraînement et celle des recettes, deux parties d'un même onglet. */
-type Partie = 'entrainement' | 'coachs' | 'recettes';
+/** Programmes : ma bibliothèque d'entraînement, celle des autres coachs et les défis lancés aux clients. */
+type Partie = 'entrainement' | 'coachs' | 'defis';
 const PARTIES: OngletDef<Partie>[] = [
   { cle: 'entrainement', libelle: 'Entraînement' },
   { cle: 'coachs', libelle: 'Programmes des coachs' },
-  { cle: 'recettes', libelle: 'Recettes' },
+  { cle: 'defis', libelle: 'Défis' },
 ];
-/** Mon profil s'ouvre par le bouton de l'en-tête : aucun onglet n'est alors surligné. L'ancien onglet Nutrition mène aux recettes. */
+/** Mon profil s'ouvre par le bouton de l'en-tête : aucun onglet n'est alors surligné. L'ancienne adresse des défis mène à Programmes. */
 const visible = (o: Onglet): OngletVisible | 'profil' =>
-  o === 'suivis' || o === 'prospects' || o === 'boosters' || o === 'bilan' || o === 'hebdo' || o === 'defis' ? 'clients' : o === 'nutrition' ? 'airtable' : o;
+  o === 'suivis' || o === 'prospects' || o === 'boosters' || o === 'bilan' || o === 'hebdo' ? 'clients' : o === 'defis' ? 'airtable' : o;
 /** Anciennes rubriques de l'Accueil rangées dans Mon profil. */
 const SECTION_DE_LA_RUBRIQUE: Partial<Record<Rubrique, SectionProfil>> = { Profil: 'infos', Offres: 'offres', Automations: 'relances' };
 /** Prospects et Boosters ont quitté le menu de l'Accueil pour l'onglet Clients : leurs anciennes adresses y mènent. */
@@ -130,12 +133,13 @@ const RUBRIQUE_DE_L_ONGLET: Partial<Record<Onglet, Rubrique>> = { prospects: 'Co
 /** Bilan du mois, Paiements et Documents sont réunis dans l'onglet Activité : leurs anciennes adresses y mènent. */
 const DANS_ACTIVITE: Rubrique[] = ['Bilan', 'Paiements', 'Documents', 'Activite'];
 
-/** Couleur de chaque onglet : rouge l'accueil et les programmes, bleu l'agenda, rouge et doré les clients, ambre l'argent. */
+/** Couleur de chaque onglet : rouge l'accueil et les programmes, bleu l'agenda, rouge et doré les clients, vert la nutrition, ambre l'argent. */
 const UNIVERS_ONGLET: Record<OngletVisible | 'profil', CleUnivers> = {
   crm: 'rouge',
   agenda: 'bleu',
   clients: 'rougeDore',
   airtable: 'rouge',
+  nutrition: 'vert',
   activite: 'ambre',
   profil: 'rougeDore',
 };
@@ -196,10 +200,13 @@ export default function EspaceCoach() {
           ? 'profil'
           : ongletDemande === 'crm' && DANS_ACTIVITE.includes(rubriqueDemandee)
             ? 'activite'
-            : ongletDemande;
+            : // Ancienne adresse Programmes › Recettes : les recettes ont leur onglet Nutrition.
+              ongletDemande === 'airtable' && params.partie === 'recettes'
+              ? 'nutrition'
+              : ongletDemande;
   // Mon profil : la liste de ses rubriques, ou la rubrique ouverte.
   const section: SectionProfil | undefined = SECTIONS_PROFIL.find((x) => x.cle === params.section)?.cle ?? SECTION_DE_LA_RUBRIQUE[rubriqueDemandee];
-  const partie: Partie = onglet === 'nutrition' || params.partie === 'recettes' ? 'recettes' : params.partie === 'coachs' ? 'coachs' : 'entrainement';
+  const partie: Partie = onglet === 'defis' || params.partie === 'defis' ? 'defis' : params.partie === 'coachs' ? 'coachs' : 'entrainement';
   const rubrique = RUBRIQUE_DE_L_ONGLET[onglet] ?? rubriqueDemandee;
   const coachId = profil?.role === 'coach' ? profil.coachId : '';
   const clients = useCharger(() => depot.clientsDuCoach(coachId), `clients-${coachId}`);
@@ -308,7 +315,7 @@ export default function EspaceCoach() {
               <BandeauDemo />
             </View>
           )}
-          {/* Sur ordinateur, les cinq onglets restent en haut ; sur téléphone, ils sont dans la barre du bas. */}
+          {/* Sur ordinateur, les six onglets restent en haut ; sur téléphone, ils sont dans la barre du bas. */}
           {large && <OngletsCoach onglets={ONGLETS} valeur={visible(onglet)} universDe={(o) => univers[UNIVERS_ONGLET[o]]} onChange={(o) => naviguer(o === 'clients' ? 'suivis' : o)} />}
           {visible(onglet) === 'clients' && (
             <View style={{ marginBottom: espace(4) }}>
@@ -332,12 +339,12 @@ export default function EspaceCoach() {
               onBilansSemaine={() => naviguer('hebdo')}
             />
           )}
-          {onglet === 'defis' && <DefisCoach coachId={coachId} />}
+          {onglet === 'nutrition' && <RecettesCoach coachId={coachId} />}
           {onglet === 'agenda' && <AgendaCoach coachId={coachId} onReglages={() => router.setParams({ onglet: 'profil', section: 'agenda' })} />}
           {onglet === 'profil' && (
             <EspaceProfil section={section} onSection={(x) => router.setParams({ onglet: 'profil', rubrique: undefined, section: x })} onDeconnecter={deconnecter} />
           )}
-          {(onglet === 'airtable' || onglet === 'nutrition') &&
+          {(onglet === 'airtable' || onglet === 'defis') &&
             (params.seance ? (
               <EditeurSeance
                 key={params.seance}
@@ -361,7 +368,7 @@ export default function EspaceCoach() {
                 ) : partie === 'coachs' ? (
                   <BibliothequeCoachs coachId={coachId} onOuvrirCopie={(id) => router.setParams({ partie: undefined, programme: id })} />
                 ) : (
-                  <RecettesCoach coachId={coachId} />
+                  <DefisCoach coachId={coachId} />
                 )}
               </View>
             ))}
