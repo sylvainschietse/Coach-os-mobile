@@ -10,7 +10,7 @@ import { offres, type EtatStripe } from '@/data/offres';
 import { useSession } from '@/data/session';
 import { brochure } from '@/data/brochure';
 import { brochureHtml, offresDeLaBrochure } from '@/domain/brochure';
-import { deplacerOffre, libellePrix, lireOffre, MODELES, PERIODICITES, type ModeleOffre, type Offre, type Periodicite, type SaisieOffre, trierOffres } from '@/domain/offres';
+import { deplacerOffre, GUIDE_VEGETAL, libellePrix, lireOffre, MODELES, OFFRE_GUIDE, PERIODICITES, type ModeleOffre, type Offre, type Periodicite, type SaisieOffre, trierOffres } from '@/domain/offres';
 import { adresseWeb } from '@/lib/adresse-web';
 import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { ouvrirPdf, voirPdf } from '@/lib/pdf';
@@ -100,6 +100,19 @@ function EditeurOffre({ offre, onFini }: { offre?: Offre; onFini: () => void }) 
             <Texte doux style={{ fontSize: 13 }}>{MODELES[m].description}</Texte>
           </Pressable>
         ))}
+ <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setModele('libre');
+            setB(versBrouillon(OFFRE_GUIDE));
+          }}
+          style={({ pressed }) => ({ borderWidth: 1, borderColor: couleurs.bordure, borderRadius: 12, padding: espace(3), gap: 2, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Text style={{ fontFamily: polices.texteMoyen, fontSize: 16, color: couleurs.texte }}>Vendre le guide Nutrition sportive végétale</Text>
+          <Texte doux style={{ fontSize: 13 }}>
+            {`Le PDF de ${GUIDE_VEGETAL.pages} pages et ses ${GUIDE_VEGETAL.recettes} recettes, payé en une fois. Envoyé par e-mail et débloqué dans l’appli dès le paiement.`}
+          </Texte>
+        </Pressable>
         <Bouton variante="discret" libelle="Partir de zéro" onPress={() => setB(versBrouillon({ ...MODELES.en_ligne.base, modele: 'libre', nom: '', accroche: '', prix: 0 }))} />
         <Bouton variante="discret" libelle="Annuler" onPress={onFini} />
       </Carte>
@@ -140,7 +153,7 @@ function EditeurOffre({ offre, onFini }: { offre?: Offre; onFini: () => void }) 
           onChange={(p) =>
             maj(
               p === 'unique'
-                ? { periodicite: p, accesAppli: false, nutrition: false, videosMois: 0, essaiJours: 0, seances: Math.max(1, b.seances) }
+                ? { periodicite: p, accesAppli: false, nutrition: false, videosMois: 0, essaiJours: 0, seances: b.guide ? b.seances : Math.max(1, b.seances) }
                 : { periodicite: p, accesAppli: b.periodicite === 'unique' ? true : b.accesAppli },
             )
           }
@@ -153,7 +166,9 @@ function EditeurOffre({ offre, onFini }: { offre?: Offre; onFini: () => void }) 
         <Texte style={{ fontFamily: polices.texteMoyen, fontSize: 15, marginTop: espace(2) }}>Ce qui est inclus</Texte>
         <Selecteur
           libelle={unique ? 'Séances dans le pack' : `Séances avec toi (en salle ou en visio) ${b.periodicite === 'annee' ? 'par an' : b.periodicite === 'trimestre' ? 'par trimestre' : 'par mois'}`}
-          options={Array.from({ length: unique ? 30 : 21 }, (_, i) => (unique ? i + 1 : i)).map((n) => ({ cle: String(n), libelle: n === 0 ? 'Aucune' : String(n) }))}
+          options={Array.from({ length: unique ? 31 : 21 }, (_, i) => i)
+            .filter((n) => n > 0 || !unique || b.guide)
+            .map((n) => ({ cle: String(n), libelle: n === 0 ? 'Aucune' : String(n) }))}
           valeur={String(b.seances)}
           onChange={(v) => maj({ seances: Number(v) })}
         />
@@ -184,6 +199,11 @@ function EditeurOffre({ offre, onFini }: { offre?: Offre; onFini: () => void }) 
             />
           </>
         )}
+ <CaseACocher
+          libelle={`${GUIDE_VEGETAL.titre} (PDF, envoyé par e-mail et lu dans l’appli)`}
+          valeur={!!b.guide}
+          onChange={(v) => maj({ guide: v, seances: !v && unique ? Math.max(1, b.seances) : b.seances })}
+        />
         <CaseACocher libelle="Mon conseil : mettre cette offre en avant" valeur={b.conseil} onChange={(v) => maj({ conseil: v })} />
         {erreur && <Texte style={{ fontSize: 14, color: couleurs.rouge }}>{erreur}</Texte>}
         <View style={{ flexDirection: 'row', gap: espace(2) }}>
