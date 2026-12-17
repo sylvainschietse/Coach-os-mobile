@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Children, type ReactNode, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { depot } from '@/data';
@@ -89,11 +89,31 @@ function useFiltre() {
   return { appliquer, champs, suite };
 }
 
+/** Grille des cartes : une colonne sur téléphone, deux puis trois sur tablette et ordinateur. */
+function GrilleRecettes({ children }: { children: ReactNode }) {
+  const [largeur, setLargeur] = useState(0);
+  const colonnes = largeur >= 1080 ? 3 : largeur >= 640 ? 2 : 1;
+  const ecart = espace(4);
+  const cellule = colonnes > 1 ? Math.floor((largeur - ecart * (colonnes - 1)) / colonnes) : undefined;
+  return (
+    <View
+      onLayout={(e) => setLargeur(e.nativeEvent.layout.width)}
+      style={{ flexDirection: colonnes > 1 ? 'row' : 'column', flexWrap: 'wrap', gap: ecart }}
+    >
+      {Children.toArray(children).map((enfant, i) => (
+        <View key={i} style={cellule ? { width: cellule } : undefined}>
+          {enfant}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function CarteRecette({ r, note, onPress }: { r: Recette; note?: string; onPress: () => void }) {
   const regimes = regimesDeLaRecette(r);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}>
-      <Carte>
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ flex: 1 }}>
+      <Carte style={{ flex: 1 }}>
         <PhotoRecette recette={r} />
         <View
           style={{
@@ -389,9 +409,13 @@ export function RecettesClient({ clientId }: { clientId: string }) {
           Enregistre tes plats habituels pour les ajouter en un geste.
         </Texte>
       )}
-      {donnee.perso.map((r) => (
-        <CarteRecette key={r.id} r={r} onPress={() => setOuverte({ recette: r })} />
-      ))}
+      {donnee.perso.length > 0 && (
+        <GrilleRecettes>
+          {donnee.perso.map((r) => (
+            <CarteRecette key={r.id} r={r} onPress={() => setOuverte({ recette: r })} />
+          ))}
+        </GrilleRecettes>
+      )}
       <Bouton variante="secondaire" libelle="Créer une recette" onPress={() => setEdition(nouvelleRecette(clientId))} />
 
       <SousTitre>Recettes de ton coach</SousTitre>
@@ -412,20 +436,22 @@ export function RecettesClient({ clientId }: { clientId: string }) {
           Aucune recette ne correspond à ton régime et à tes exclusions pour l’instant.
         </Texte>
       )}
-      {visibles.map(({ recette, adaptation, variante }) => (
-        <CarteRecette
-          key={recette.id}
-          r={variante ? recetteDeVariante(recette, variante) : recette}
-          note={
-            variante
-              ? `Version proposée : ${variante.libelle}`
-              : adaptation
-                ? `Adaptable : ${adaptation.adaptations.map((a) => `${a.avant.nom} → ${a.apres.nom}`).join(', ')}`
-                : undefined
-          }
-          onPress={() => setOuverte({ recette, variante })}
-        />
-      ))}
+      <GrilleRecettes>
+        {visibles.map(({ recette, adaptation, variante }) => (
+          <CarteRecette
+            key={recette.id}
+            r={variante ? recetteDeVariante(recette, variante) : recette}
+            note={
+              variante
+                ? `Version proposée : ${variante.libelle}`
+                : adaptation
+                  ? `Adaptable : ${adaptation.adaptations.map((a) => `${a.avant.nom} → ${a.apres.nom}`).join(', ')}`
+                  : undefined
+            }
+            onPress={() => setOuverte({ recette, variante })}
+          />
+        ))}
+      </GrilleRecettes>
       {filtre.suite(total)}
     </View>
   );
@@ -480,65 +506,86 @@ export function BanqueRecettes({ coachId }: { coachId: string }) {
           {filtre.champs}
         </>
       )}
-      {visibles.map((r) => (
-        <Carte key={r.id}>
-          <Pressable accessibilityRole="button" onPress={() => setEdition(r)} style={{ gap: espace(1) }}>
-            <PhotoRecette recette={r} hauteur={120} />
+      <GrilleRecettes>
+        {visibles.map((r) => (
+          <Carte key={r.id} style={{ flex: 1 }}>
+            <Pressable accessibilityRole="button" onPress={() => setEdition(r)} style={{ gap: espace(1), flex: 1 }}>
+              <PhotoRecette recette={r} hauteur={170} />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: espace(2),
+                  marginTop: espace(1),
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <SousTitre>{r.titre}</SousTitre>
+                </View>
+                <Pastille
+                  libelle={r.statut === 'approuvee' ? 'Approuvée' : 'Brouillon'}
+                  couleur={r.statut === 'approuvee' ? couleurs.vert : couleurs.texteDoux}
+                />
+              </View>
+              <LigneMacros m={totalRecette(r).parPortion} />
+              <Texte doux style={{ fontSize: 13 }}>
+                {r.ingredients.length} ingrédient
+                {r.ingredients.length > 1 ? 's' : ''} · {r.portions} portion
+                {r.portions > 1 ? 's' : ''}
+                {regimesDeLaRecette(r).length ? ` · ${regimesDeLaRecette(r).map(libelleRegime).join(', ')}` : ''}
+                {r.variantes?.length ? ` · ${r.variantes.map((v) => v.libelle).join(', ')}` : ''}
+              </Texte>
+              {r.origine && (
+                <Texte doux style={{ fontSize: 12 }}>
+                  Inspirée de {libelleOrigine(r.origine)}
+                </Texte>
+              )}
+            </Pressable>
             <View
               style={{
                 flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: espace(2),
+                gap: espace(3),
+                paddingTop: espace(3),
+                borderTopWidth: 1,
+                borderTopColor: couleurs.bordure,
               }}
             >
-              <SousTitre>{r.titre}</SousTitre>
-              <Pastille
-                libelle={r.statut === 'approuvee' ? 'Approuvée' : 'Brouillon'}
-                couleur={r.statut === 'approuvee' ? couleurs.vert : couleurs.texteDoux}
-              />
+              {archiver === r.id ? (
+                <View style={{ flexDirection: 'row', gap: espace(4) }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={async () => {
+                      await alimentation.enregistrerRecette({ ...r, archive: true }, coachId);
+                      setArchiver(undefined);
+                      recharger();
+                    }}
+                  >
+                    <Texte style={{ fontSize: 13, color: couleurs.rouge }}>Confirmer l’archivage</Texte>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => setArchiver(undefined)}>
+                    <Texte doux style={{ fontSize: 13 }}>
+                      Annuler
+                    </Texte>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setArchiver(r.id)}>
+                  <Texte doux style={{ fontSize: 13 }}>
+                    Archiver
+                  </Texte>
+                </Pressable>
+              )}
+              {r.statut === 'brouillon' && archiver !== r.id && (
+                <Bouton variante="secondaire" libelle="Testée, je l’approuve" onPress={() => approuver(r)} />
+              )}
             </View>
-            <LigneMacros m={totalRecette(r).parPortion} />
-            <Texte doux style={{ fontSize: 13 }}>
-              {r.ingredients.length} ingrédient
-              {r.ingredients.length > 1 ? 's' : ''} · {r.portions} portion
-              {r.portions > 1 ? 's' : ''}
-              {regimesDeLaRecette(r).length ? ` · ${regimesDeLaRecette(r).map(libelleRegime).join(', ')}` : ''}
-              {r.variantes?.length ? ` · ${r.variantes.map((v) => v.libelle).join(', ')}` : ''}
-            </Texte>
-            {r.origine && (
-              <Texte doux style={{ fontSize: 12 }}>
-                Inspirée de {libelleOrigine(r.origine)}
-              </Texte>
-            )}
-          </Pressable>
-          {r.statut === 'brouillon' && <Bouton variante="secondaire" libelle="Testée, je l’approuve" onPress={() => approuver(r)} />}
-          {archiver === r.id ? (
-            <View style={{ flexDirection: 'row', gap: espace(4) }}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={async () => {
-                  await alimentation.enregistrerRecette({ ...r, archive: true }, coachId);
-                  setArchiver(undefined);
-                  recharger();
-                }}
-              >
-                <Texte style={{ fontSize: 13, color: couleurs.rouge }}>Confirmer l’archivage</Texte>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => setArchiver(undefined)}>
-                <Texte doux style={{ fontSize: 13 }}>
-                  Annuler
-                </Texte>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable accessibilityRole="button" onPress={() => setArchiver(r.id)}>
-              <Texte doux style={{ fontSize: 13 }}>
-                Archiver
-              </Texte>
-            </Pressable>
-          )}
-        </Carte>
-      ))}
+          </Carte>
+        ))}
+      </GrilleRecettes>
       {filtre.suite(total)}
     </View>
   );
