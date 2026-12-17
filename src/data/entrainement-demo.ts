@@ -2,7 +2,7 @@
 // suivis, cycles, créneaux et réalisations restent sur l'appareil. Les règles sont celles des fonctions SQL.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { ajouterJours, aujourdhuiParis } from '@/domain/entrainement';
+import { ajouterJours, aujourdhuiParis, copierProgramme } from '@/domain/entrainement';
 import {
   activer,
   annuler,
@@ -31,6 +31,7 @@ import {
 
 import { enregistrerDirect } from '@/domain/seance-direct';
 import type { SerieRealisee, Valeurs } from '@/domain/types';
+import { nouvelId } from '@/lib/identifiant';
 
 import { CLIENTS_DEMO, COACH_DEMO } from './demo';
 import type { Entrainement } from './entrainement';
@@ -178,6 +179,22 @@ async function etat(): Promise<Etat & { stocke: Stocke }> {
 
 const remplacer = <T extends { id: string }>(liste: T[], x: T) => [...liste.filter((y) => y.id !== x.id), x];
 
+/** Démo : quelques modèles importés servent de bibliothèque partagée par une autre coach, en lecture seule. */
+const AUTRE_COACH = 'Julie Moreau';
+const PREFIXE_PARTAGE = 'partage:';
+function partagesDemo(e: Etat) {
+  return e.programmes
+    .filter((p) => p.coachId === COACH_DEMO.id && !p.clientId && !p.seanceSeule && !p.copieAuteur && !p.supprimeLe)
+    .sort((a, b) => a.titre.localeCompare(b.titre, 'fr'))
+    .filter((_, i) => i % 9 === 0)
+    .slice(0, 8);
+}
+const originalDemo = (e: Etat, id: string) => {
+  const p = partagesDemo(e).find((x) => PREFIXE_PARTAGE + x.id === id);
+  if (!p) throw new Error('Ce programme n’est pas partagé');
+  return p;
+};
+
 export const entrainementDemo: Entrainement = {
   bibliotheque: async (coachId) => bibliotheque(await etat(), coachId),
   programme: async (id) => detailProgramme(await etat(), id),
@@ -233,6 +250,84 @@ export const entrainementDemo: Entrainement = {
       const s = e.seances.find((x) => x.id === it.id);
       if (s) await sauver({ ...e.stocke, seances: remplacer(e.stocke.seances, { ...s, supprimeLe: undefined }) });
     }
+  },
+
+  async partagerProgramme(id, partage) {
+    const e = await etat();
+    const p = e.programmes.find((x) => x.id === id);
+    if (!p) throw new Error('Programme introuvable');
+    if (p.clientId || p.copieAuteur) return;
+    await sauver({ ...e.stocke, programmes: remplacer(e.stocke.programmes, { ...p, partage }) });
+  },
+
+  async partagerTout(coachId, partage) {
+    const e = await etat();
+    const cibles = e.programmes.filter((p) => p.coachId === coachId && !p.clientId && !p.supprimeLe && !p.copieAuteur && !!p.partage !== partage);
+    let programmes = e.stocke.programmes;
+    for (const p of cibles) programmes = remplacer(programmes, { ...p, partage });
+    await sauver({ ...e.stocke, programmes });
+    return cibles.length;
+  },
+
+  async bibliothequePartagee(coachId) {
+    const e = await etat();
+    return partagesDemo(e).map((p) => ({
+      id: PREFIXE_PARTAGE + p.id,
+      titre: p.titre,
+      niveau: p.niveau,
+      objectif: p.objectif,
+      seancesParSemaine: p.seancesParSemaine,
+      dureeSemaines: p.dureeSemaines,
+      environnement: p.environnement,
+      seanceSeule: !!p.seanceSeule,
+      nbSeances: detailProgramme(e, p.id).seances.length,
+      auteur: AUTRE_COACH,
+      dejaCopie: e.programmes.some((c) => c.coachId === coachId && c.modeleOrigineId === p.id && !!c.copieAuteur && !c.supprimeLe),
+    }));
+  },
+
+  async apercuPartage(id) {
+    const e = await etat();
+    const p = originalDemo(e, id);
+    return {
+      id,
+      titre: p.titre,
+      niveau: p.niveau,
+      objectif: p.objectif,
+      seancesParSemaine: p.seancesParSemaine,
+      dureeSemaines: p.dureeSemaines,
+      environnement: p.environnement,
+      materiel: p.materiel,
+      consignes: p.consignes,
+      auteur: AUTRE_COACH,
+      seances: detailProgramme(e, p.id).seances.map((r) => {
+        const s = seanceCoach(e, r.id).seance;
+        return {
+          id: s.id,
+          titre: s.titre,
+          dominante: s.dominante,
+          dureeMin: s.dureeMin,
+          exercices: s.blocs.flatMap((b) =>
+            b.lignes.map((l) => ({
+              nom: l.exercice.nom,
+              series: l.series,
+              repetitions: l.repetitions ?? (l.repetitionsMin ? [l.repetitionsMin, l.repetitionsMax].filter(Boolean).join('–') : undefined),
+              dureeS: l.dureeS,
+              bloc: b.titre,
+            })),
+          ),
+        };
+      }),
+    };
+  },
+
+  async copierProgrammePartage(coachId, id) {
+    const e = await etat();
+    const p = originalDemo(e, id);
+    const seances = detailProgramme(e, p.id).seances.map((r) => seanceCoach(e, r.id).seance);
+    const copie = copierProgramme({ ...p, seances: [] }, seances, { titre: p.titre }, nouvelId);
+    await entrainementDemo.enregistrerProgramme(coachId, { ...copie.programme, modeleOrigineId: p.id, copieAuteur: AUTRE_COACH, partage: false }, copie.seances);
+    return copie.programme.id;
   },
 
   async suivis() {

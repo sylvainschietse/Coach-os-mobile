@@ -2,6 +2,7 @@
 // en démo sur l'appareil ou dans Supabase. Les écrans ne parlent qu'à cette interface.
 import { ajouterJours, aujourdhuiParis, copierProgramme, copierSeance, LIBELLES_CYCLES, nomCopieClient } from '@/domain/entrainement';
 import type {
+  ApercuPartage,
   CycleClient,
   CycleStocke,
   DemandeActivite,
@@ -13,6 +14,7 @@ import type {
   ModeleResume,
   Planification,
   ProgrammeDetail,
+  ProgrammePartage,
   RealisationCycle,
   RealisationLue,
   SeanceResume,
@@ -44,6 +46,16 @@ export interface Entrainement {
   corbeille(coachId: string): Promise<ElementCorbeille[]>;
   supprimer(items: Pick<ElementCorbeille, 'kind' | 'id'>[]): Promise<void>;
   restaurer(item: Pick<ElementCorbeille, 'kind' | 'id'>): Promise<void>;
+
+  /** Partager un de mes programmes avec les autres coachs, ou le garder pour moi. */
+  partagerProgramme(id: string, partage: boolean): Promise<void>;
+  /** Tous mes modèles d'un coup (les copies reçues restent privées). Renvoie le nombre de programmes changés. */
+  partagerTout(coachId: string, partage: boolean): Promise<number>;
+  /** Les programmes que les autres coachs partagent. */
+  bibliothequePartagee(coachId: string): Promise<ProgrammePartage[]>;
+  apercuPartage(id: string): Promise<ApercuPartage>;
+  /** Copie complète dans ma bibliothèque, en brouillon : renvoie l'id de la copie. L'original ne change pas. */
+  copierProgrammePartage(coachId: string, id: string): Promise<string>;
 
   suivis(coachId: string): Promise<SuiviClient[]>;
   enregistrerSuivi(coachId: string, s: Suivi): Promise<void>;
