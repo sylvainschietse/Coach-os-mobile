@@ -22,16 +22,19 @@ import {
   facturesHtml,
   facturesParClient,
   recapAnnuelHtml,
+  MOYENS_DECLARES,
   nettoyerPrefixe,
   prochainNumero,
   type EnteteFacture,
   type Facture,
+  type MoyenDeclare,
 } from '@/domain/factures';
 import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { policeTitrePdf } from '@/lib/police-pdf';
+import { enregistrerDansTelechargements, ouvrirFichierEnregistre, telechargementsDisponible } from '@/lib/telechargements';
 import { useCharger } from '@/lib/useCharger';
 
-import { Bouton, Carte, Chargement, ChampTexte, Erreur, SousTitre, Texte } from './composants';
+import { Bouton, Carte, Chargement, ChampTexte, Erreur, Puce, Puces, SousTitre, Texte } from './composants';
 import { couleurs, espace, polices } from './theme';
 
 const euros = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`;
@@ -87,8 +90,12 @@ export async function ouvrirFacture(f: Facture, style: StyleFacture) {
   });
 }
 
-/** Enregistre le PDF sur l'appareil : Android demande le dossier, l'iPhone passe par « Enregistrer dans Fichiers ». */
-async function telechargerSurAppareil(f: Facture, style: StyleFacture): Promise<string | undefined> {
+/**
+ * Enregistre le PDF sur l'appareil. Android 10 et plus : directement dans Téléchargements (`surAdresse` reçoit
+ * l'adresse du fichier, pour l'ouvrir) ; Android plus ancien : le téléphone demande le dossier ; l'iPhone passe
+ * par « Enregistrer dans Fichiers ».
+ */
+async function telechargerSurAppareil(f: Facture, style: StyleFacture, surAdresse?: (adresse: string) => void): Promise<string | undefined> {
   if (Platform.OS === 'web') {
     await imprimerFacture(f, style);
     return undefined;
@@ -101,6 +108,11 @@ async function telechargerSurAppareil(f: Facture, style: StyleFacture): Promise<
       UTI: 'com.adobe.pdf',
     });
     return undefined;
+  }
+  if (telechargementsDisponible()) {
+    const adresse = await enregistrerDansTelechargements(pdf.uri, nomFichierFacture(f));
+    surAdresse?.(adresse);
+    return 'Facture enregistrée dans Téléchargements (appli Fichiers).';
   }
   let dossier: Directory;
   try {
@@ -137,8 +149,9 @@ async function enregistrerPdfs(fichiers: { nom: string; html: string }[]): Promi
     imprimerHtml(h.slice(0, h.indexOf('<body>') + 6) + corps + '</body></html>');
     return undefined;
   }
+  const telechargements = telechargementsDisponible();
   let dossier: Directory | undefined;
-  if (Platform.OS === 'android') {
+  if (Platform.OS === 'android' && !telechargements) {
     try {
       dossier = await Directory.pickDirectoryAsync();
     } catch {
@@ -150,10 +163,12 @@ async function enregistrerPdfs(fichiers: { nom: string; html: string }[]): Promi
     const pdf = new File(Paths.cache, x.nom);
     if (pdf.exists) pdf.delete();
     await new File(uri).move(pdf);
-    if (dossier) await dossier.createFile(x.nom.replace(/\.pdf$/, ''), 'application/pdf').write(await pdf.bytes());
+    if (telechargements) await enregistrerDansTelechargements(pdf.uri, x.nom);
+    else if (dossier) await dossier.createFile(x.nom.replace(/\.pdf$/, ''), 'application/pdf').write(await pdf.bytes());
     else await Sharing.shareAsync(pdf.uri, { mimeType: 'application/pdf', dialogTitle: x.nom, UTI: 'com.adobe.pdf' });
   }
-  return fichiers.length > 1 ? `${fichiers.length} fichiers enregistrés dans le dossier choisi.` : dossier ? 'Fichier enregistré dans le dossier choisi.' : undefined;
+  const ou = telechargements ? 'dans Téléchargements (appli Fichiers)' : 'dans le dossier choisi';
+  return fichiers.length > 1 ? `${fichiers.length} fichiers enregistrés ${ou}.` : telechargements || dossier ? `Fichier enregistré ${ou}.` : undefined;
 }
 
 /**
@@ -246,15 +261,27 @@ export interface DestinataireFacture {
 }
 
 /** sansEntete : sous le bouton « Facture … » de Paiements, qui dit déjà le numéro. */
-function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style: StyleFacture; envoi?: DestinataireFacture; sansEntete?: boolean }) {
+function LigneFactureListe({ f: initiale, style, envoi, sansEntete }: { f: Facture; style: StyleFacture; envoi?: DestinataireFacture; sansEntete?: boolean }) {
   const { email } = useSession();
+  // « J'ai payé » et sa confirmation changent la facture sur place, sans recharger la liste.
+  const [f, setF] = useState(initiale);
+  const [recue, setRecue] = useState(initiale);
+  if (initiale !== recue) {
+    // Liste rechargée : on repart de la facture à jour.
+    setRecue(initiale);
+    setF(initiale);
+  }
+  const [moyens, setMoyens] = useState(false);
   const [erreur, setErreur] = useState<string>();
   const [retour, setRetour] = useState<string>();
   const [choix, setChoix] = useState(false);
-  const [occupe, setOccupe] = useState<'documents' | 'appareil' | 'email' | 'whatsapp' | 'pdf'>();
+  /** Adresse du PDF qui vient d'être enregistré dans Téléchargements : le bouton « Ouvrir » s'affiche. */
+  const [enregistre, setEnregistre] = useState<string>();
+  const [occupe, setOccupe] = useState<'documents' | 'appareil' | 'email' | 'whatsapp' | 'pdf' | 'ouvrir' | 'paye'>();
   const agir = async (quoi: NonNullable<typeof occupe>, fn: () => Promise<string | undefined | void>) => {
     setErreur(undefined);
     setRetour(undefined);
+    if (quoi !== 'ouvrir') setEnregistre(undefined);
     setOccupe(quoi);
     try {
       const r = await fn();
@@ -309,6 +336,21 @@ function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style:
     return Platform.OS === 'web' ? 'Joins le PDF au message : « Sur cet appareil » l’enregistre d’abord.' : undefined;
   };
 
+  const aRegler = f.total > 0 && !f.payeLe;
+  /** Client : indique son règlement (ou l'annule avec null). */
+  const declarer = async (moyen: MoyenDeclare | null) => {
+    await factures.declarerPayee(f.id, moyen);
+    setMoyens(false);
+    setF((x) => ({ ...x, declareeMoyen: moyen ?? undefined, declareePayeeLe: moyen ? new Date().toISOString() : undefined }));
+    return moyen ? 'C’est noté : ton coach est prévenu.' : undefined;
+  };
+  /** Coach : confirme le règlement indiqué par le client. */
+  const confirmer = async () => {
+    await factures.confirmerPayee(f.id);
+    setF((x) => ({ ...x, payeLe: new Date().toISOString().slice(0, 10), moyen: x.declareeMoyen ?? x.moyen }));
+    return 'Paiement confirmé : la facture est notée payée.';
+  };
+
   const versDocuments = async () => {
     if (!envoi) return;
     const pdf = await pdfFacture(f, style);
@@ -350,7 +392,20 @@ function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style:
             {f.total > 0 && !f.payeLe ? ' · à régler' : ''}
           </Texte>
         </View>
-        {!envoi && (
+        {/* Android : enregistrer sur le téléphone (Téléchargements) ou partager ; ailleurs, le partage de l'iPhone
+            propose déjà « Enregistrer dans Fichiers » et l'ordinateur ouvre la fenêtre d'impression. */}
+        {!envoi && Platform.OS === 'android' && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace(2) }}>
+            <Bouton
+              variante="discret"
+              libelle="Enregistrer le PDF"
+              chargement={occupe === 'appareil'}
+              onPress={() => agir('appareil', () => telechargerSurAppareil(f, style, setEnregistre))}
+            />
+            <Bouton variante="discret" libelle="Partager" chargement={occupe === 'pdf'} onPress={() => agir('pdf', () => ouvrirFacture(f, style))} />
+          </View>
+        )}
+        {!envoi && Platform.OS !== 'android' && (
           <Bouton variante="discret" libelle="Télécharger le PDF" chargement={occupe === 'pdf'} onPress={() => agir('pdf', () => ouvrirFacture(f, style))} />
         )}
       </View>
@@ -381,11 +436,58 @@ function LigneFactureListe({ f, style, envoi, sansEntete }: { f: Facture; style:
             variante="secondaire"
             libelle="Sur cet appareil"
             chargement={occupe === 'appareil'}
-            onPress={() => agir('appareil', () => telechargerSurAppareil(f, style))}
+            onPress={() => agir('appareil', () => telechargerSurAppareil(f, style, setEnregistre))}
           />
         </View>
       )}
+      {/* Client : « J'ai payé » sur une facture à régler ; le coach confirme ensuite. */}
+      {!envoi && aRegler && !f.declareeMoyen && !moyens && (
+        <View style={{ flexDirection: 'row' }}>
+          <Bouton variante="secondaire" libelle="J’ai payé" onPress={() => setMoyens(true)} />
+        </View>
+      )}
+      {!envoi && aRegler && !f.declareeMoyen && moyens && (
+        <View style={{ gap: espace(1) }}>
+          <Texte doux style={{ fontSize: 13 }}>
+            Comment as-tu payé ?
+          </Texte>
+          <Puces>
+            {MOYENS_DECLARES.map((m) => (
+              <Puce key={m} libelle={m} onPress={() => !occupe && agir('paye', () => declarer(m))} />
+            ))}
+            <Puce libelle="Annuler" onPress={() => setMoyens(false)} />
+          </Puces>
+        </View>
+      )}
+      {!envoi && aRegler && f.declareeMoyen && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(2), flexWrap: 'wrap' }}>
+          <Texte doux style={{ fontSize: 13, flexShrink: 1 }}>
+            Payé par {f.declareeMoyen.toLowerCase()} · en attente de la confirmation de ton coach
+          </Texte>
+          <Bouton variante="discret" libelle="Annuler" chargement={occupe === 'paye'} onPress={() => agir('paye', () => declarer(null))} />
+        </View>
+      )}
+      {/* Coach : le client a indiqué son règlement. */}
+      {envoi && aRegler && f.declareeMoyen && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace(2), flexWrap: 'wrap' }}>
+          <Texte style={{ fontSize: 13, flexShrink: 1 }}>
+            {envoi.prenom || 'Le client'} dit avoir payé par {f.declareeMoyen.toLowerCase()}
+            {f.declareePayeeLe ? ` le ${dateFr(f.declareePayeeLe.slice(0, 10))}` : ''}.
+          </Texte>
+          <Bouton variante="secondaire" libelle="Confirmer le paiement" chargement={occupe === 'paye'} onPress={() => agir('paye', confirmer)} />
+        </View>
+      )}
       {retour && <Texte style={{ fontSize: 13, color: couleurs.vert }}>{retour}</Texte>}
+      {enregistre && (
+        <View style={{ flexDirection: 'row' }}>
+          <Bouton
+            variante="secondaire"
+            libelle="Ouvrir la facture"
+            chargement={occupe === 'ouvrir'}
+            onPress={() => agir('ouvrir', () => ouvrirFichierEnregistre(enregistre))}
+          />
+        </View>
+      )}
       {erreur && <Texte style={{ fontSize: 13, color: couleurs.rouge }}>{erreur}</Texte>}
     </View>
   );

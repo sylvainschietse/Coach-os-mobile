@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { lireElastique } from '@/domain/elastiques';
+import { lireGroupe } from '@/domain/groupes';
 import { lireMinuteur } from '@/domain/minuteur';
 import type {
   Exercice,
@@ -39,6 +40,7 @@ type LigneBase = {
   minuteur: unknown;
   /** Absent tant que la base n'a pas la colonne. */
   elastique?: unknown;
+  groupe?: unknown;
   retiree: boolean;
   exercices: { id: string; nom: string; mesures: Mesure[]; video_url: string | null };
 };
@@ -279,6 +281,7 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
                 tempo: sansNull(l.tempo),
                 minuteur: lireMinuteur(l.minuteur) ?? undefined,
                 elastique: lireElastique(l.elastique),
+                groupe: lireGroupe(l.groupe),
                 consignes: sansNull(l.consignes),
               })),
           })),
@@ -469,13 +472,13 @@ export function creerDepotSupabase(db: SupabaseClient): Depot {
       ) as Record<string, unknown>[];
       return lignes.map((l) => {
         const d = (l.donnees ?? {}) as Partial<TestClient>;
-        return { id: l.id as string, clientId: l.client_id as string, date: l.date as string, golf: d.golf, posture: d.posture, mesures: d.mesures ?? {}, exercices: d.exercices ?? undefined, notes: sansNull(l.notes as string | null) };
+        return { id: l.id as string, clientId: l.client_id as string, date: l.date as string, golf: d.golf, posture: d.posture, mesures: d.mesures ?? {}, exercices: d.exercices ?? undefined, protocoles: d.protocoles ?? undefined, notes: sansNull(l.notes as string | null) };
       });
     },
 
     async enregistrerTestClient(t) {
       echec(
-        await db.from('evaluations_client').upsert({ id: t.id, client_id: t.clientId, date: t.date, donnees: { golf: t.golf ?? null, posture: t.posture ?? null, mesures: t.mesures, exercices: t.exercices?.filter((x) => x.nom.trim()) ?? [] }, notes: t.notes?.trim() || null }),
+        await db.from('evaluations_client').upsert({ id: t.id, client_id: t.clientId, date: t.date, donnees: { golf: t.golf ?? null, posture: t.posture ?? null, mesures: t.mesures, exercices: t.exercices?.filter((x) => x.nom.trim()) ?? [], protocoles: t.protocoles ?? [] }, notes: t.notes?.trim() || null }),
       );
     },
 

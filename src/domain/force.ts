@@ -116,12 +116,21 @@ export function chargeEtReps(valeur: number, unite: string, repetitions?: number
   return `${formaterNombre(valeur)} ${unite}${repetitions ? ` × ${repetitions}` : ''}`;
 }
 
-/** La phrase d'encouragement sous la courbe, à la deuxième personne. */
-export function phraseProgres(s: SerieForce, d: DepuisLeDebut, dateCourte: (d: string) => string): string {
-  if (d.seances < 2) return `Première fois notée le ${finDePhrase(dateCourte(d.premier.date))} Refais-le pour voir ta courbe monter.`;
-  if (d.gain > 0)
-    return `${signeForce(d.gain, s.unite)} depuis ta première fois, le ${dateCourte(d.premier.date)} : de ${formaterNombre(d.premier.valeur)} à ${formaterNombre(d.meilleur.valeur)} ${s.unite}.`;
-  return `Fait ${d.seances} fois depuis le ${dateCourte(d.premier.date)}. Ta meilleure : ${formaterNombre(d.meilleur.valeur)} ${s.unite}, continue comme ça.`;
+/**
+ * La phrase sous la courbe : au client, à la deuxième personne ; au coach (`prenom` donné), à la troisième, sans
+ * encouragement.
+ */
+export function phraseProgres(s: SerieForce, d: DepuisLeDebut, dateCourte: (d: string) => string, prenom?: string): string {
+  const premiere = dateCourte(d.premier.date);
+  if (d.seances < 2)
+    return prenom
+      ? `Noté une seule fois, le ${finDePhrase(premiere)} La courbe apparaîtra quand ${prenom} le refera.`
+      : `Première fois notée le ${finDePhrase(premiere)} Refais-le pour voir ta courbe monter.`;
+  const ecart = `de ${formaterNombre(d.premier.valeur)} à ${formaterNombre(d.meilleur.valeur)} ${s.unite}`;
+  if (d.gain > 0) return `${signeForce(d.gain, s.unite)} depuis ${prenom ? 'sa' : 'ta'} première fois, le ${premiere} : ${ecart}.`;
+  return prenom
+    ? `Fait ${d.seances} fois depuis le ${premiere}. Sa meilleure : ${formaterNombre(d.meilleur.valeur)} ${s.unite}.`
+    : `Fait ${d.seances} fois depuis le ${premiere}. Ta meilleure : ${formaterNombre(d.meilleur.valeur)} ${s.unite}, continue comme ça.`;
 }
 
 /** Les exercices faits sur la période d'abord : c'est eux qu'on regarde. L'ordre de départ est gardé dans chaque groupe. */

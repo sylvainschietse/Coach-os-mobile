@@ -27,8 +27,8 @@ describe('calcul Mifflin–St Jeor', () => {
 });
 
 describe('recettes, alternatives et courses', () => {
-  it('embarque les 200 recettes et des alternatives tofu ou tempeh', () => {
-    expect(recipes).toHaveLength(200);
+  it('embarque les 200 recettes d’origine et les recettes maison et des alternatives tofu ou tempeh', () => {
+    expect(recipes.filter((r) => !r.id.startsWith('maison-'))).toHaveLength(200);
     expect(recipes.some((r) => recipeOptions(r).some((v) => v.presetSwaps?.length))).toBe(true);
   });
   it('un remplacement garde les protéines et recalcule les macros', () => {

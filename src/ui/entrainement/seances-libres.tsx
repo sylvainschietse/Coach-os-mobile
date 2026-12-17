@@ -15,6 +15,7 @@ import { messageErreur, useCharger } from '@/lib/useCharger';
 import { Choix } from '../crm/dossier';
 import { DetailActiviteLibre, resumeActivite } from '../suivi/activite-libre';
 import { couleurs } from '../theme';
+import { CommentaireCoach, commenteeActivite, infosActivite } from './commentaire-seance';
 import { Action, Etat, jourCourt, Ligne, ts } from './commun';
 
 const TOUS = '';
@@ -74,6 +75,7 @@ function Carte({ a, client, coachId, onModele }: { a: Activite; client?: string;
         {peutDevenirModele(a) && <Action petit libelle="Enregistrer comme modèle" onPress={enModele} chargement={enCours} />}
       </Ligne>
       <Etat {...etat} />
+      <CommentaireCoach replie seance={commenteeActivite(a)} infos={infosActivite(a, client)} />
     </View>
   );
 }

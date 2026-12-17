@@ -5,6 +5,7 @@ import { syntheseBilan, vuesCompletes, type BilanPostural } from './bilan-postur
 import { CATEGORIES_EXERCICE, exercicesRenseignes, resumeExercices, type ExerciceTest } from './exercices-test';
 import type { MesureAngle } from './mesure-angle';
 import { syntheseGolf, testsGolfRenseignes, type EvaluationGolf } from './tests-golf';
+import { protocole, resultatLisible, resultatPrincipal, type PassageTest } from './tests-physiques';
 
 export type FamilleMesure = 'mobilite' | 'posture';
 
@@ -19,6 +20,8 @@ export interface TestClient {
   mesures: Partial<Record<FamilleMesure, MesureAngle[]>>;
   /** Exercices testés (Poussée, Tirage, Jambes, Centre du corps, au choix), chacun avec sa mesure. */
   exercices?: ExerciceTest[];
+  /** Tests physiques du catalogue (Cooper, plis cutanés, gainage…), avec leurs valeurs saisies. */
+  protocoles?: PassageTest[];
   notes?: string;
 }
 
@@ -26,7 +29,7 @@ export const testVide = (id: string, clientId: string, date: string): TestClient
 
 /** Rien de saisi : inutile d'enregistrer. */
 export const testClientVide = (t: TestClient) =>
-  testsGolfRenseignes(t.golf) === 0 && exercicesRenseignes(t.exercices) === 0 && vuesCompletes(t.posture) === 0 && !t.mesures.mobilite?.length && !t.mesures.posture?.length && !t.notes?.trim();
+  testsGolfRenseignes(t.golf) === 0 && !t.protocoles?.length && exercicesRenseignes(t.exercices) === 0 && vuesCompletes(t.posture) === 0 && !t.mesures.mobilite?.length && !t.mesures.posture?.length && !t.notes?.trim();
 
 /** Le dernier test du client avant celui-ci, avec des tests golf mesurés. */
 export function golfAvant(tests: TestClient[], t: Pick<TestClient, 'id' | 'date'>): TestClient | undefined {
@@ -62,6 +65,10 @@ export function mesureAvant(tests: TestClient[], t: Pick<TestClient, 'id' | 'dat
 /** Résumé d'une ligne pour la liste des tests. */
 export function resumeTest(t: TestClient): string {
   const morceaux: string[] = [];
+  for (const p of t.protocoles ?? []) {
+    const r = resultatPrincipal(p);
+    morceaux.push(`${protocole(p.protocole)?.nom ?? 'Test'}${r ? ` : ${resultatLisible(r)}` : ''}`);
+  }
   const vues = vuesCompletes(t.posture);
   if (vues) morceaux.push(`bilan postural (${vues} vue${vues > 1 ? 's' : ''})`);
   const ex = exercicesRenseignes(t.exercices);
@@ -87,6 +94,10 @@ export function syntheseTest(t: TestClient): string {
     const r = resumeExercices(t.exercices, c.id);
     if (r) lignes.push(`${c.libelle.toUpperCase()} — ${r}`);
   }
+  for (const p of t.protocoles ?? []) {
+    const r = resultatPrincipal(p);
+    lignes.push(`${(protocole(p.protocole)?.nom ?? 'Test').toUpperCase()} — ${r ? `${r.libelle} ${resultatLisible(r)}` : 'non calculé'}`);
+  }
   lignes.push(...syntheseGolf(t.golf));
   for (const [f, titre] of [['mobilite', 'MOBILITÉ'], ['posture', 'POSTURE']] as const) {
     const m = t.mesures[f];
@@ -94,4 +105,18 @@ export function syntheseTest(t: TestClient): string {
   }
   if (t.notes?.trim()) lignes.push(`NOTES — ${t.notes.trim()}`);
   return lignes.join('\n');
+}
+
+/** Tous les passages d'un test du catalogue, du plus ancien au plus récent, avec leur date. */
+export function historiqueProtocole(tests: TestClient[], id: string): { date: string; testId: string; passage: PassageTest }[] {
+  return tests
+    .flatMap((t) => (t.protocoles ?? []).filter((p) => p.protocole === id).map((passage) => ({ date: t.date, testId: t.id, passage })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Le passage précédent du même test, avant ce test-ci : sert à afficher le progrès. */
+export function protocoleAvant(tests: TestClient[], t: Pick<TestClient, 'id' | 'date'>, id: string): { date: string; passage: PassageTest } | undefined {
+  return historiqueProtocole(tests, id)
+    .filter((h) => h.testId !== t.id && h.date <= t.date)
+    .pop();
 }

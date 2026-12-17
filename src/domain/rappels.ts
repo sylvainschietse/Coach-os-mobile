@@ -17,6 +17,12 @@ export interface PreferencesRappels {
   /** « HH:MM » */
   heureDejeuner: string;
   heureDiner: string;
+  /** « Bois un verre d'eau » aux heures choisies, tous les jours. */
+  eau: boolean;
+  heuresEau: string[];
+  /** « Pense à manger » (petit déjeuner, collation…) aux heures choisies, tous les jours. */
+  manger: boolean;
+  heuresManger: string[];
 }
 
 export const PREFERENCES_PAR_DEFAUT: PreferencesRappels = {
@@ -27,7 +33,81 @@ export const PREFERENCES_PAR_DEFAUT: PreferencesRappels = {
   messages: true,
   heureDejeuner: '14:00',
   heureDiner: '21:00',
+  eau: false,
+  heuresEau: ['11:00', '15:30'],
+  manger: false,
+  heuresManger: ['08:00', '16:30'],
 };
+
+/** Au plus 4 rappels par jour, eau et repas compris : un coup de pouce, pas du harcèlement. */
+export const MAX_RAPPELS_PAR_JOUR = 4;
+/** Jamais avant 7 h ni après 20 h : pas de rappel tôt le matin ni le soir. */
+export const PREMIERE_HEURE = '07:00';
+export const DERNIERE_HEURE = '20:00';
+export const heureAutorisee = (t: string) => t >= PREMIERE_HEURE && t <= DERNIERE_HEURE;
+
+/** « 10h, 12:30 ; 15 » → ['10:00', '12:30', '15:00'], triées, sans doublon. `null` si une heure est illisible. */
+export function lireHeures(texte: string): string[] | null {
+  const morceaux = texte
+    .split(/[,;\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const heures: string[] = [];
+  for (const m of morceaux) {
+    const r = m.match(/^([01]?\d|2[0-3])(?:[:hH]([0-5]\d)?)?$/);
+    if (!r) return null;
+    heures.push(`${r[1].padStart(2, '0')}:${r[2] ?? '00'}`);
+  }
+  return [...new Set(heures)].sort();
+}
+
+export const texteHeures = (heures: string[]) =>
+  heures.map((h) => h.replace(/^0(\d)/, '$1').replace(':00', ' h').replace(':', ' h ')).join(', ');
+
+/** Un rappel répété chaque jour à la même heure (heure du téléphone). */
+export interface RappelQuotidien {
+  id: string;
+  genre: 'eau' | 'manger';
+  heure: number;
+  minute: number;
+  titre: string;
+  corps: string;
+  url: string;
+}
+
+const MOTS_EAU = [
+  'Un grand verre d’eau maintenant : ton corps et ta concentration te disent merci.',
+  'Petite pause hydratation : un verre d’eau avant de continuer.',
+  'Tu as bu récemment ? Un verre d’eau, c’est 250 ml de plus vers ton objectif.',
+  'L’eau aide la récupération après l’effort : un verre maintenant.',
+];
+
+/** Mot selon l'heure : petit déjeuner le matin, collation l'après-midi, repas à midi et le soir. */
+function motManger(h: number): { titre: string; corps: string } {
+  if (h < 10) return { titre: 'Pense à ton petit déjeuner', corps: 'Un petit déjeuner avec des protéines aide à tenir jusqu’à midi.' };
+  if (h < 12) return { titre: 'Petite collation ?', corps: 'Un fruit ou un yaourt si tu as faim : ça évite d’arriver affamé·e au déjeuner.' };
+  if (h < 15) return { titre: 'C’est l’heure de déjeuner', corps: 'Ne saute pas ton repas : ton énergie de l’après-midi en dépend.' };
+  if (h < 19) return { titre: 'Pense à ta collation', corps: 'Un fruit, une poignée d’amandes ou un yaourt : ta collation prévue t’attend.' };
+  return { titre: 'Pense à dîner', corps: 'Un vrai repas ce soir, même simple : ton corps récupère pendant la nuit.' };
+}
+
+/** Rappels « bois de l'eau » et « pense à manger », répétés chaque jour aux heures choisies. */
+export function rappelsQuotidiens(prefs: PreferencesRappels): RappelQuotidien[] {
+  const sortie: RappelQuotidien[] = [];
+  const heures = (liste: string[] | undefined) => (liste ?? []).filter((t) => heureValide(t) && heureAutorisee(t));
+  if (prefs.eau)
+    heures(prefs.heuresEau).forEach((t, i) => {
+      const [h, m] = t.split(':').map(Number);
+      sortie.push({ id: `eau-${t}`, genre: 'eau', heure: h, minute: m, titre: 'Bois un verre d’eau', corps: MOTS_EAU[i % MOTS_EAU.length], url: '/client?onglet=nutrition' });
+    });
+  if (prefs.manger)
+    heures(prefs.heuresManger).forEach((t) => {
+      const [h, m] = t.split(':').map(Number);
+      sortie.push({ id: `manger-${t}`, genre: 'manger', heure: h, minute: m, ...motManger(h), url: '/client?onglet=nutrition' });
+    });
+  // Les premiers de la journée d'abord, jusqu'au plafond.
+  return sortie.sort((a, b) => a.heure * 60 + a.minute - (b.heure * 60 + b.minute)).slice(0, MAX_RAPPELS_PAR_JOUR);
+}
 
 export type GenreRappel = 'seance' | 'rdv' | 'repas' | 'motivation' | 'bilan';
 
@@ -92,16 +172,29 @@ const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { 
 /** Jour de la semaine à Paris : 0 dimanche … 6 samedi. */
 const jourSemaine = (jour: string) => new Date(`${jour}T12:00:00Z`).getUTCDay();
 
+/** Mots d'encouragement neutres : ils ne félicitent jamais d'une chose que le client n'a peut-être pas faite. */
 export const MOTIVATIONS: { titre: string; corps: (prenom: string) => string }[] = [
-  { titre: 'Un pas après l’autre', corps: (p) => `${p}, ce que tu fais aujourd’hui construit tes résultats de demain. Continue !` },
-  { titre: 'La régularité gagne', corps: (p) => `Pas besoin d’être parfait·e, ${p} : être régulier·e suffit. Tu es sur la bonne voie.` },
-  { titre: 'Fier de toi', corps: (p) => `${p}, chaque séance faite compte. Ton coach voit tes efforts.` },
-  { titre: 'Petite victoire', corps: (p) => `Un verre d’eau, une marche, un repas noté : ${p}, chaque petite victoire te rapproche de ton objectif.` },
-  { titre: 'On lâche rien', corps: (p) => `Une semaine difficile ? C’est normal, ${p}. L’important, c’est de reprendre dès la prochaine séance.` },
+  { titre: 'Un pas après l’autre', corps: (p) => `${p}, ce que tu fais aujourd’hui construit tes résultats de demain.` },
+  { titre: 'La régularité gagne', corps: (p) => `Pas besoin d’être parfait·e, ${p} : être régulier·e suffit. Une petite séance cette semaine ?` },
+  { titre: 'Chaque séance compte', corps: (p) => `${p}, même 20 minutes de séance te rapprochent de ton objectif. Ton programme t’attend.` },
+  { titre: 'Petite victoire', corps: (p) => `Un verre d’eau, une marche, un repas noté : ${p}, chaque petite action te rapproche de ton objectif.` },
+  { titre: 'On reprend ?', corps: (p) => `Une semaine chargée ? C’est normal, ${p}. L’important, c’est de reprendre dès la prochaine séance.` },
   { titre: 'Ton objectif t’attend', corps: (p) => `${p}, souviens-toi pourquoi tu as commencé. Tu es plus fort·e que tu ne le crois.` },
-  { titre: 'Bien joué', corps: (p) => `Tu prends soin de toi, ${p}. Continue comme ça, les résultats suivent.` },
+  { titre: 'Prends soin de toi', corps: (p) => `${p}, un peu de temps pour toi aujourd’hui : une séance, une marche ou un bon repas.` },
   { titre: 'Énergie', corps: (p) => `Bouge un peu aujourd’hui, ${p} : ton corps et ton moral te diront merci.` },
 ];
+/** Félicitations : seulement quand le client s'est vraiment entraîné ces 7 derniers jours. */
+export const BRAVOS: { titre: string; corps: (prenom: string) => string }[] = [
+  { titre: 'Bien joué', corps: (p) => `Tu t’es entraîné·e cette semaine, ${p}. Continue comme ça, les résultats suivent.` },
+  { titre: 'Fier de toi', corps: (p) => `${p}, ta séance de ces derniers jours compte. Ton coach voit tes efforts.` },
+];
+
+/** Séances faites (programme ou rendez-vous réalisé avec le coach) dans les 7 jours avant cet instant. */
+function entraineRecemment(c: ContexteRappels): boolean {
+  const debut = c.maintenant.getTime() - 7 * 86_400_000;
+  const dans = (iso?: string) => !!iso && new Date(iso).getTime() >= debut && new Date(iso).getTime() <= c.maintenant.getTime();
+  return c.seances.some((s) => dans(s.derniereRealisation)) || c.rendezVous.some((r) => r.statut === 'realise' && dans(r.debut));
+}
 
 /** Tous les rappels des deux prochaines semaines, dans l'ordre, déjà passés exclus. */
 export function planifierRappels(prefs: PreferencesRappels, c: ContexteRappels): Rappel[] {
@@ -172,13 +265,19 @@ function tousLesRappels(prefs: PreferencesRappels, c: ContexteRappels): Rappel[]
   }
 
   if (prefs.motivation) {
+    const bravo = entraineRecemment(c);
+    let dejaFelicite = false;
     for (const jour of jours) {
       const js = jourSemaine(jour);
       if (js !== 2 && js !== 5) continue;
       // Un message différent à chaque fois, dans l'ordre de la liste.
       const rang = Math.floor(new Date(`${jour}T12:00:00Z`).getTime() / 86_400_000 / 7) * 2 + (js === 5 ? 1 : 0);
-      const mot = MOTIVATIONS[rang % MOTIVATIONS.length];
-      rappels.push({ id: `motivation-${jour}`, genre: 'motivation', quand: aParis(jour, '09:00'), titre: mot.titre, corps: mot.corps(prenom), url: '/client' });
+      // Le prochain mot seulement peut féliciter : on ne sait pas encore ce que le client fera d'ici les suivants.
+      const quand = aParis(jour, '09:00'),
+        prochain = !dejaFelicite && quand > c.maintenant && jour <= ajouterJours(aujourdhui, 4);
+      if (prochain) dejaFelicite = true;
+      const mot = prochain && bravo ? BRAVOS[rang % BRAVOS.length] : MOTIVATIONS[rang % MOTIVATIONS.length];
+      rappels.push({ id: `motivation-${jour}`, genre: 'motivation', quand, titre: mot.titre, corps: mot.corps(prenom), url: '/client' });
     }
   }
 

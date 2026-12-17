@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { entrainement } from '@/data/entrainement';
 import { lireSeanceDictee } from '@/data/saisie-apres';
+import { deplierGroupes } from '@/domain/groupes';
 import { prescriptionClient, titreClient } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { MENTIONS, remplirDepuisDictee, type LigneADicter } from '@/domain/saisie-apres';
@@ -25,7 +26,7 @@ import { useDictee } from '../dictee';
 import { Jauge, useProgression } from '../motivation/badges';
 import { couleurs, polices } from '../theme';
 import { Lueur, nuit, Principal } from './seance-blocs';
-import { champsSaisie, invalide, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Champ, type SaisieLibre } from './seance-log';
+import { champsSaisie, clavier, invalide, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Champ, type SaisieLibre } from './seance-log';
 import { etatA11y } from '@/lib/accessibilite';
 
 /** Délai du rappel après le début : une séance dure souvent une heure, on relance une heure plus tard. */
@@ -70,7 +71,7 @@ const STATUTS: Record<Statut, { libelle: string; fond: string; texte: string; bo
 export function SeanceSansTelephone({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   planificationId,
   onQuitter,
@@ -82,6 +83,8 @@ export function SeanceSansTelephone({
   planificationId?: string;
   onQuitter: () => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const blocs = useMemo(() => seance.blocs.filter((b) => b.lignes.length), [seance]);
   const lignes = useMemo(() => blocs.flatMap((b) => b.lignes), [blocs]);
@@ -658,7 +661,7 @@ function Valider({
                                 accessibilityLabel={`${l.exercice.nom}, série ${n}, ${c.titre}`}
                                 value={d.vals[k]?.[c.m] ?? ''}
                                 onChangeText={(v) => onChanger(k, c.m, v)}
-                                keyboardType={c.decimal ? 'decimal-pad' : 'number-pad'}
+                                {...clavier(c)}
                                 placeholder={c.unite}
                                 placeholderTextColor={nuit.propose}
                                 style={[styles.champ, manque && !d.vals[k]?.[c.m]?.trim() && c.m !== 'charge' && { borderColor: '#F59E0B', backgroundColor: '#2A1F0B' }]}

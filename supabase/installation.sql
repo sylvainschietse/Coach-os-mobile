@@ -7268,3 +7268,593 @@ alter table public.mensurations drop constraint if exists mensuration_non_vide;
 alter table public.mensurations add constraint mensuration_non_vide check (num_nonnulls(poids_kg, masse_grasse_pct, tour_taille_cm,
   tour_hanches_cm, tour_poitrine_cm, tour_bras_cm, tour_cuisse_cm, masse_maigre_kg, muscle_squelettique_pct, graisse_viscerale,
   graisse_sous_cutanee_pct, eau_corporelle_kg, masse_osseuse_kg, proteines_pct, metabolisme_base_kcal, age_metabolique) > 0);
+
+
+-- ===== 20261208000000_groupes_exercices.sql =====
+-- Exercices associés dans un bloc : le coach enchaîne quelques exercices d'un bloc en biset, superset, triset ou
+-- circuit, et laisse les autres à part. Uniquement des ajouts :
+-- · une colonne facultative « groupe » sur les lignes de séance : { id, format } ;
+-- · enregistrer_seance la recopie. Le reste de la fonction est identique à la version en place.
+-- Peut être collé deux fois sans rien casser.
+
+alter table public.lignes add column if not exists groupe jsonb;
+alter table public.lignes drop constraint if exists lignes_groupe_valide;
+alter table public.lignes add constraint lignes_groupe_valide
+  check (groupe is null or (jsonb_typeof(groupe) = 'object' and pg_column_size(groupe) < 500));
+
+CREATE OR REPLACE FUNCTION public.enregistrer_seance(s jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_id uuid := (s->>'id')::uuid;
+  v_blocs uuid[];
+  v_lignes uuid[];
+  b jsonb;
+  l jsonb;
+  i int := 0;
+  j int;
+begin
+  select coalesce(array_agg((x->>'id')::uuid), '{}') into v_blocs from jsonb_array_elements(coalesce(s->'blocs', '[]')) x;
+  select coalesce(array_agg((x->>'id')::uuid), '{}') into v_lignes
+  from jsonb_array_elements(coalesce(s->'blocs', '[]')) bl, jsonb_array_elements(coalesce(bl->'lignes', '[]')) x;
+
+  insert into public.seances (id, coach_id, client_id, programme_id, titre, date_prevue, consignes, ordre, dominante, duree_prevue_min, objectif)
+  values (
+    v_id, public.mon_coach_id(), nullif(s->>'clientId', '')::uuid, nullif(s->>'programmeId', '')::uuid,
+    s->>'titre', nullif(s->>'datePrevue', '')::date, nullif(s->>'consignes', ''), nullif(s->>'ordre', '')::int,
+    nullif(s->>'dominante', ''), nullif(s->>'dureeMin', '')::int, nullif(s->>'objectif', ''))
+  on conflict (id) do update set
+    titre = excluded.titre, date_prevue = excluded.date_prevue, consignes = excluded.consignes, ordre = excluded.ordre,
+    programme_id = excluded.programme_id, dominante = excluded.dominante, duree_prevue_min = excluded.duree_prevue_min,
+    objectif = excluded.objectif;
+
+  -- Ce qui est enlevé est retiré, jamais effacé : une ligne déjà réalisée garde son historique.
+  update public.lignes set retiree = true
+  where bloc_id in (select id from public.blocs where seance_id = v_id) and not (id = any (v_lignes));
+  update public.blocs set retire = true where seance_id = v_id and not (id = any (v_blocs));
+
+  for b in select * from jsonb_array_elements(coalesce(s->'blocs', '[]')) loop
+    i := i + 1;
+    insert into public.blocs (id, seance_id, ordre, titre, minuteur, format, description, tempo, contraction)
+    values ((b->>'id')::uuid, v_id, i, coalesce(nullif(b->>'titre', ''), 'Bloc ' || i), nullif(b->'minuteur', 'null'::jsonb),
+      nullif(b->>'format', ''), nullif(b->>'description', ''), nullif(b->>'tempo', ''), nullif(b->>'contraction', ''))
+    on conflict (id) do update set ordre = excluded.ordre, titre = excluded.titre, minuteur = excluded.minuteur,
+      format = excluded.format, description = excluded.description, tempo = excluded.tempo, contraction = excluded.contraction,
+      retire = false
+    where blocs.seance_id = v_id;
+    j := 0;
+    for l in select * from jsonb_array_elements(coalesce(b->'lignes', '[]')) loop
+      j := j + 1;
+      insert into public.lignes (id, bloc_id, ordre, exercice_id, series, repetitions_min, repetitions_max,
+        charge_indicative, duree_s, recuperation_s, rir, tempo, consignes, minuteur,
+        repetitions, distance_m, charge_intensite, phase, progression, cycles, elastique, groupe)
+      values ((l->>'id')::uuid, (b->>'id')::uuid, j, (l->>'exerciceId')::uuid, (l->>'series')::int,
+        (l->>'repetitionsMin')::int, (l->>'repetitionsMax')::int, (l->>'chargeIndicative')::numeric,
+        (l->>'dureeS')::int, (l->>'recuperationS')::int, (l->>'rir')::int, nullif(l->>'tempo', ''),
+        nullif(l->>'consignes', ''), nullif(l->'minuteur', 'null'::jsonb),
+        nullif(l->>'repetitions', ''), (l->>'distanceM')::numeric, nullif(l->>'chargeIntensite', ''),
+        nullif(l->>'phase', ''), nullif(l->>'progression', ''), nullif(l->'cycles', 'null'::jsonb),
+        case when jsonb_typeof(l->'elastique') = 'object' then l->'elastique' end,
+        case when jsonb_typeof(l->'groupe') = 'object' then l->'groupe' end)
+      on conflict (id) do update set
+        bloc_id = excluded.bloc_id, ordre = excluded.ordre, exercice_id = excluded.exercice_id,
+        series = excluded.series, repetitions_min = excluded.repetitions_min,
+        repetitions_max = excluded.repetitions_max, charge_indicative = excluded.charge_indicative,
+        duree_s = excluded.duree_s, recuperation_s = excluded.recuperation_s, rir = excluded.rir,
+        tempo = excluded.tempo, consignes = excluded.consignes, minuteur = excluded.minuteur,
+        repetitions = excluded.repetitions, distance_m = excluded.distance_m, charge_intensite = excluded.charge_intensite,
+        phase = excluded.phase, progression = excluded.progression, cycles = excluded.cycles,
+        elastique = excluded.elastique, groupe = excluded.groupe, retiree = false;
+    end loop;
+  end loop;
+  return v_id;
+end $function$;
+
+
+-- ===== 20261209000000_facturer_mois_safeupdate.sql =====
+-- « Facturer le mois » (Activité > Paiements, séances une par une) échouait avec « DELETE requires a WHERE clause ».
+-- Supabase charge l'extension safeupdate pour les appels de l'appli : elle refuse tout DELETE sans WHERE,
+-- même sur la table temporaire que facturer_mois vide avant de la remplir.
+-- Seule correction : « delete from _seances_a_facturer where true ». Le reste de la fonction est identique
+-- à la version en place ; les droits d'exécution sont conservés par « create or replace ».
+-- Peut être collé deux fois sans rien casser.
+
+create or replace function public.facturer_mois(p_client uuid, p_mois text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  c public.clients;
+  k public.contacts;
+  co public.coachs;
+  debut date;
+  v_id uuid;
+  v_prefixe text;
+  v_num integer;
+  v_lignes jsonb;
+  v_total numeric;
+  v_tout_paye boolean;
+  v_dernier date;
+  v_moyen text;
+  v_mois text;
+begin
+  if p_mois !~ '^\d{4}-\d{2}$' then raise exception 'Mois invalide.'; end if;
+  debut := (p_mois || '-01')::date;
+  select * into c from public.clients where id = p_client for update;
+  if not found or (auth.uid() is not null and c.coach_id is distinct from public.mon_coach_id()) then
+    raise exception 'Client introuvable.';
+  end if;
+
+  create temp table if not exists _seances_a_facturer (id uuid, date date, titre text, montant numeric, statut text, moyen text) on commit drop;
+  delete from _seances_a_facturer where true;
+  insert into _seances_a_facturer
+    select p.id, p.date, p.titre, p.montant, p.statut, p.moyen from public.paiements p
+    where p.coach_id = c.coach_id and p.reference like 'seance:%:' || c.id
+      and p.date >= debut and p.date < (debut + interval '1 month')
+      and p.montant is not null and p.statut in ('Payé', 'En attente')
+      and not exists (select 1 from public.factures_paiements fp where fp.paiement_id = p.id);
+  if not exists (select 1 from _seances_a_facturer) then return null; end if;
+
+  select jsonb_agg(jsonb_build_object('libelle', public.libelle_seance(s.titre), 'quantite', 1,
+           'prix_unitaire', s.montant, 'montant', s.montant) order by s.date),
+         sum(s.montant), bool_and(s.statut = 'Payé'), max(s.date),
+         case when count(distinct coalesce(s.moyen, '')) = 1 then max(s.moyen) end
+    into v_lignes, v_total, v_tout_paye, v_dernier, v_moyen
+    from _seances_a_facturer s;
+
+  select * into k from public.contacts where client_id = c.id limit 1;
+  select * into co from public.coachs where id = c.coach_id;
+  v_prefixe := coalesce(c.facture_prefixe,
+    nullif(upper(left(coalesce(nullif(c.prenom, ''), k.prenom, ''), 1) || left(coalesce(nullif(c.nom, ''), k.nom, ''), 1)), ''), 'F');
+  v_num := c.facture_prochain;
+  while exists (select 1 from public.factures where coach_id = c.coach_id and numero = v_prefixe || v_num) loop
+    v_num := v_num + 1;
+  end loop;
+  update public.clients set facture_prochain = v_num + 1 where id = c.id;
+  v_mois := (array['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'])[extract(month from debut)::int]
+            || ' ' || extract(year from debut)::int;
+
+  insert into public.factures (coach_id, client_id, numero, date, objet, emetteur, destinataire, lignes, total, moyen, paye_le)
+  values (
+    c.coach_id, c.id, v_prefixe || v_num, current_date, 'Séances de ' || v_mois,
+    jsonb_build_object('nom', coalesce(nullif(co.facture_nom, ''), co.nom), 'adresse', co.facture_adresse,
+      'telephone', co.facture_telephone, 'siret', co.facture_siret, 'mentions', co.facture_mentions),
+    jsonb_build_object('nom', coalesce(nullif(c.facture_nom, ''), btrim(coalesce(nullif(c.prenom, ''), k.prenom, '') || ' ' || coalesce(nullif(c.nom, ''), k.nom, ''))),
+      'adresse', coalesce(nullif(c.adresse, ''), k.adresse)),
+    v_lignes, v_total,
+    case when v_tout_paye then v_moyen end,
+    case when v_tout_paye then v_dernier end)
+  returning id into v_id;
+  insert into public.factures_paiements (facture_id, paiement_id) select v_id, id from _seances_a_facturer;
+  return v_id;
+end $$;
+
+
+-- ===== 20261210000000_facture_declaree_payee.sql =====
+-- « J'ai payé » : sur une facture « à régler », le client indique qu'il a réglé et comment (virement, espèces…).
+-- · Le coach est prévenu (alerte « Paiement reçu ») ; la facture reste « à régler » tant qu'il n'a pas confirmé.
+-- · « Confirmer le paiement » (coach) passe en « Payé » toutes les lignes de paiement de la facture, avec le moyen
+--   indiqué : les déclencheurs existants notent alors la date et le moyen sur la facture.
+-- · Le client peut annuler son indication tant que le coach n'a pas confirmé.
+-- Peut être collé deux fois sans rien casser.
+
+alter table public.factures add column if not exists declaree_payee_le timestamptz;
+alter table public.factures add column if not exists declaree_moyen text
+  check (declaree_moyen is null or declaree_moyen in ('Carte bancaire', 'Espèces', 'Virement', 'Chèque'));
+
+-- Client : « J'ai payé » sur une de ses factures non réglées (p_moyen null : annule son indication).
+create or replace function public.declarer_facture_payee(p_facture uuid, p_moyen text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  f public.factures;
+  v_moyen text := nullif(btrim(coalesce(p_moyen, '')), '');
+begin
+  select * into f from public.factures where id = p_facture;
+  if not found or f.client_id is null or f.client_id is distinct from public.mon_client_id() then
+    raise exception 'Facture introuvable.';
+  end if;
+  if f.paye_le is not null then raise exception 'Cette facture est déjà notée payée.'; end if;
+  if v_moyen is not null and v_moyen not in ('Carte bancaire', 'Espèces', 'Virement', 'Chèque') then
+    raise exception 'Moyen de paiement inconnu.';
+  end if;
+  update public.factures
+    set declaree_payee_le = case when v_moyen is null then null else now() end,
+        declaree_moyen = v_moyen
+    where id = f.id;
+  if v_moyen is not null then
+    perform public.notifier(public._user_coach(f.coach_id), 'paiement',
+      public._nom_client(f.client_id) || ' dit avoir réglé la facture ' || f.numero,
+      replace(to_char(f.total, 'FM9999990.00'), '.', ',') || ' € · ' || v_moyen || ' · à confirmer',
+      public._lien_fiche(f.client_id));
+  end if;
+end $$;
+revoke execute on function public.declarer_facture_payee(uuid, text) from public, anon;
+grant execute on function public.declarer_facture_payee(uuid, text) to authenticated;
+
+-- Coach : confirme le règlement indiqué par le client.
+create or replace function public.confirmer_facture_payee(p_facture uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  f public.factures;
+begin
+  select * into f from public.factures where id = p_facture;
+  if not found or f.coach_id is distinct from public.mon_coach_id() then
+    raise exception 'Facture introuvable.';
+  end if;
+  if f.paye_le is not null then return; end if;
+  update public.paiements p
+    set statut = 'Payé', moyen = coalesce(f.declaree_moyen, p.moyen), date = coalesce(p.date, current_date)
+    where p.id in (select fp.paiement_id from public.factures_paiements fp where fp.facture_id = f.id)
+      and p.statut is distinct from 'Payé';
+  -- Facture sans ligne de paiement (ou déjà toutes payées) : notée payée directement.
+  update public.factures
+    set paye_le = current_date, moyen = coalesce(f.declaree_moyen, moyen)
+    where id = f.id and paye_le is null;
+end $$;
+revoke execute on function public.confirmer_facture_payee(uuid) from public, anon;
+grant execute on function public.confirmer_facture_payee(uuid) to authenticated;
+
+
+-- ===== 20261211000000_questionnaires_suivi.sql =====
+-- Questionnaires de suivi : le coach choisit un questionnaire dans la bibliothèque de l'appli (bienvenue, santé,
+-- motivation, fatigue…), le remplit avec son client ou le lui envoie ; le client le remplit dans son appli.
+-- · Une ligne par envoi, avec ses réponses (le contenu des questionnaires vit dans l'appli, pas en base).
+-- · Le client lit ses questionnaires et y répond par repondre_questionnaire_suivi, jamais en écrivant la table.
+-- · Envoi : le client est prévenu ; réponse du client : le coach est prévenu.
+-- Peut être collé deux fois sans rien casser.
+
+create table if not exists public.questionnaires_suivi (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  modele text not null check (length(modele) between 1 and 60),
+  statut text not null default 'envoye' check (statut in ('envoye', 'rempli')),
+  reponses jsonb not null default '{}' check (jsonb_typeof(reponses) = 'object'),
+  envoye_le timestamptz not null default now(),
+  rempli_le timestamptz,
+  rempli_par text check (rempli_par is null or rempli_par in ('coach', 'client'))
+);
+create index if not exists questionnaires_suivi_client on public.questionnaires_suivi (client_id, envoye_le desc);
+
+alter table public.questionnaires_suivi enable row level security;
+
+drop policy if exists "questionnaires : client lit les siens" on public.questionnaires_suivi;
+create policy "questionnaires : client lit les siens" on public.questionnaires_suivi for select
+  using (client_id = public.mon_client_id() or public.est_mon_client(client_id));
+drop policy if exists "questionnaires : le coach envoie" on public.questionnaires_suivi;
+create policy "questionnaires : le coach envoie" on public.questionnaires_suivi for insert
+  with check (public.est_mon_client(client_id));
+drop policy if exists "questionnaires : le coach corrige" on public.questionnaires_suivi;
+create policy "questionnaires : le coach corrige" on public.questionnaires_suivi for update
+  using (public.est_mon_client(client_id)) with check (public.est_mon_client(client_id));
+drop policy if exists "questionnaires : le coach retire" on public.questionnaires_suivi;
+create policy "questionnaires : le coach retire" on public.questionnaires_suivi for delete
+  using (public.est_mon_client(client_id));
+
+revoke all on public.questionnaires_suivi from public, anon;
+grant select, insert, update, delete on public.questionnaires_suivi to authenticated;
+
+-- Réponses à un questionnaire envoyé : par le client à qui il est destiné, ou par son coach.
+create or replace function public.repondre_questionnaire_suivi(p_id uuid, p_reponses jsonb, p_par text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  q public.questionnaires_suivi;
+  v_client boolean;
+begin
+  select * into q from public.questionnaires_suivi where id = p_id;
+  if not found then raise exception 'Questionnaire introuvable.'; end if;
+  v_client := q.client_id is not distinct from public.mon_client_id();
+  if not v_client and not public.est_mon_client(q.client_id) then raise exception 'Questionnaire introuvable.'; end if;
+  if p_reponses is null or jsonb_typeof(p_reponses) <> 'object' then raise exception 'Réponses illisibles.'; end if;
+  if length(p_reponses::text) > 20000 then raise exception 'Réponses trop longues.'; end if;
+  if v_client and q.statut = 'rempli' then raise exception 'Ce questionnaire est déjà rempli.'; end if;
+  update public.questionnaires_suivi
+    set reponses = p_reponses, statut = 'rempli', rempli_le = now(),
+        rempli_par = case when v_client then 'client' else 'coach' end
+    where id = q.id;
+  if v_client then
+    perform public.notifier(public._user_coach((select coach_id from public.clients where id = q.client_id)), 'questionnaire',
+      public._nom_client(q.client_id) || ' a rempli un questionnaire', 'Ses réponses sont dans sa fiche, onglet Questionnaires.',
+      public._lien_fiche(q.client_id) || '&volet=questionnaires');
+  end if;
+end $$;
+revoke execute on function public.repondre_questionnaire_suivi(uuid, jsonb, text) from public, anon;
+grant execute on function public.repondre_questionnaire_suivi(uuid, jsonb, text) to authenticated;
+
+-- Le client est prévenu quand son coach lui envoie un questionnaire.
+create or replace function public._questionnaire_envoye() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.statut = 'envoye' then
+    perform public.notifier(public._user_client(new.client_id), 'questionnaire',
+      'Ton coach t’a envoyé un questionnaire', 'Quelques minutes pour y répondre, depuis ton accueil.', '/client');
+  end if;
+  return new;
+exception when others then
+  return new; -- une notification ne bloque jamais l'envoi.
+end $$;
+revoke execute on function public._questionnaire_envoye() from public, anon, authenticated;
+drop trigger if exists questionnaire_envoye on public.questionnaires_suivi;
+create trigger questionnaire_envoye after insert on public.questionnaires_suivi
+  for each row execute function public._questionnaire_envoye();
+
+
+-- ===== 20261212000000_questionnaires_auto.sql =====
+-- Envois automatiques de questionnaires : le coach choisit, questionnaire par questionnaire, quand il part tout seul.
+-- · « arrivee » : à chaque nouveau client (fiche créée ou accès à l'appli ouvert).
+-- · « semaine » : chaque semaine, le jour choisi (1 = lundi … 7 = dimanche).
+-- · « quinzaine » : une semaine sur deux (semaines paires), le jour choisi.
+-- · « mois » : chaque mois, le jour choisi (1 à 28).
+-- Rien ne part en double : un questionnaire déjà en attente chez le client n'est pas renvoyé.
+-- Le client est prévenu par la notification d'envoi existante (déclencheur questionnaire_envoye).
+-- Peut être collé deux fois sans rien casser.
+
+create table if not exists public.questionnaires_auto (
+  coach_id uuid not null references public.coachs (id) on delete cascade,
+  modele text not null check (length(modele) between 1 and 60),
+  quand text not null check (quand in ('arrivee', 'semaine', 'quinzaine', 'mois')),
+  jour smallint not null default 1 check (jour between 1 and 28),
+  actif boolean not null default true,
+  modifie_le timestamptz not null default now(),
+  primary key (coach_id, modele)
+);
+
+alter table public.questionnaires_auto enable row level security;
+drop policy if exists "questionnaires auto : les siens" on public.questionnaires_auto;
+create policy "questionnaires auto : les siens" on public.questionnaires_auto for all
+  using (coach_id = public.mon_coach_id()) with check (coach_id = public.mon_coach_id());
+revoke all on public.questionnaires_auto from public, anon;
+grant select, insert, update, delete on public.questionnaires_auto to authenticated;
+
+-- Envoie un questionnaire s'il n'est pas déjà en attente chez ce client. Renvoie 1 si envoyé, 0 sinon.
+create or replace function public._envoyer_questionnaire_si_besoin(p_client uuid, p_modele text) returns integer
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.questionnaires_suivi where client_id = p_client and modele = p_modele and statut = 'envoye') then
+    return 0;
+  end if;
+  insert into public.questionnaires_suivi (client_id, modele) values (p_client, p_modele);
+  return 1;
+end $$;
+revoke execute on function public._envoyer_questionnaire_si_besoin(uuid, text) from public, anon, authenticated;
+
+-- Nouveau client : les questionnaires « à l'arrivée » partent tout de suite.
+create or replace function public._questionnaires_arrivee() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+begin
+  if not new.actif then return new; end if;
+  for r in select modele from public.questionnaires_auto where coach_id = new.coach_id and actif and quand = 'arrivee' loop
+    perform public._envoyer_questionnaire_si_besoin(new.id, r.modele);
+  end loop;
+  return new;
+exception when others then
+  return new; -- un envoi automatique ne bloque jamais la création d'un client.
+end $$;
+revoke execute on function public._questionnaires_arrivee() from public, anon, authenticated;
+drop trigger if exists questionnaires_arrivee on public.clients;
+create trigger questionnaires_arrivee after insert on public.clients
+  for each row execute function public._questionnaires_arrivee();
+
+-- Tous les matins : les envois réguliers du jour, pour les clients actifs qui ont accès à l'appli.
+create or replace function public._envoyer_questionnaires_auto(p_jour date default null) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_jour date := coalesce(p_jour, (now() at time zone 'Europe/Paris')::date);
+  v_dow integer := extract(isodow from v_jour);
+  v_semaine integer := extract(week from v_jour);
+  r record;
+  n integer := 0;
+begin
+  for r in
+    select qa.modele, cl.id as client_id
+    from public.questionnaires_auto qa
+    join public.clients cl on cl.coach_id = qa.coach_id and cl.actif and cl.acces_appli
+    where qa.actif
+      and (
+        (qa.quand = 'semaine' and qa.jour = v_dow)
+        or (qa.quand = 'quinzaine' and qa.jour = v_dow and v_semaine % 2 = 0)
+        or (qa.quand = 'mois' and qa.jour = extract(day from v_jour))
+      )
+      -- Un client arrivé aujourd'hui a déjà reçu ses questionnaires d'arrivée : on attend le prochain tour.
+      and (cl.created_at at time zone 'Europe/Paris')::date < v_jour
+  loop
+    n := n + public._envoyer_questionnaire_si_besoin(r.client_id, r.modele);
+  end loop;
+  return n;
+end $$;
+revoke execute on function public._envoyer_questionnaires_auto(date) from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('questionnaires-auto', '0 7 * * *', 'select public._envoyer_questionnaires_auto()');
+  end if;
+end $$;
+
+
+-- ===== 20261213000000_hyrox.sql =====
+-- Préparation HYROX : la catégorie du client (Open / Pro, femme / homme), son temps cible et ses séances enchaînées
+-- (course + atelier) faites, pour le suivi. Une ligne par client : le client et son coach lisent et écrivent la même.
+-- Ajoute aussi à chaque bibliothèque les deux ateliers HYROX qui manquaient (sans vidéo pour l'instant).
+-- Peut être collé deux fois sans rien casser.
+
+create table if not exists public.reglages_hyrox (
+  client_id uuid primary key references public.clients (id) on delete cascade,
+  categorie text check (categorie in ('open-femme', 'open-homme', 'pro-femme', 'pro-homme')),
+  objectif_s int check (objectif_s between 1800 and 14400),
+  enchaines jsonb not null default '[]'::jsonb check (jsonb_typeof(enchaines) = 'array' and jsonb_array_length(enchaines) <= 12),
+  modifie_le timestamptz not null default now()
+);
+
+alter table public.reglages_hyrox enable row level security;
+drop policy if exists "client : sa préparation HYROX" on public.reglages_hyrox;
+create policy "client : sa préparation HYROX" on public.reglages_hyrox for all
+  using (client_id = public.mon_client_id()) with check (client_id = public.mon_client_id());
+drop policy if exists "coach : préparation HYROX de ses clients" on public.reglages_hyrox;
+create policy "coach : préparation HYROX de ses clients" on public.reglages_hyrox for all
+  using (public.est_mon_client(client_id)) with check (public.est_mon_client(client_id));
+revoke all on public.reglages_hyrox from public, anon;
+grant select, insert, update, delete on public.reglages_hyrox to authenticated;
+
+-- Les deux ateliers manquants, dans chaque bibliothèque qui a déjà les wall balls (catalogue importé).
+insert into public.exercices (coach_id, nom, mesures, ref_externe, nom_en, famille, pattern, muscles, muscles_secondaires, materiel, modalite, niveau, position, lateralite, actif)
+select e.coach_id, n.nom, n.mesures, n.ref, n.nom_en, n.famille, n.pattern, n.muscles, n.muscles_secondaires, n.materiel, n.modalite, n.niveau, n.position, n.lateralite, true
+from (select distinct coach_id from public.exercices where nom = 'Wall ball' and coach_id is not null) e
+cross join (values
+  ('Burpee saut en longueur', array['distance', 'duree', 'repetitions'], 'EXO-0760', 'Burpee Broad Jump', 'Mouvements fonctionnels', 'Combiné',
+   array['Corps entier'], array['Quadriceps', 'Fessiers', 'Pectoraux', 'Abdominaux'], array['Poids du corps'], 'Functional / CrossFit', 'Avancé', 'Variable', 'Bilatéral'),
+  ('Fentes marchées sac lesté', array['charge', 'distance', 'duree'], 'EXO-0761', 'Sandbag Walking Lunge', 'Fentes et appuis unilatéraux', 'Fente',
+   array['Quadriceps'], array['Fessiers', 'Adducteurs', 'Abdominaux'], array['Sac lesté'], 'Functional / CrossFit', 'Intermédiaire', 'Debout', 'Alterné')
+) as n(nom, mesures, ref, nom_en, famille, pattern, muscles, muscles_secondaires, materiel, modalite, niveau, position, lateralite)
+where not exists (select 1 from public.exercices x where x.coach_id = e.coach_id and x.nom = n.nom);
+
+
+-- ===== 20261214000000_commentaires_seances.sql =====
+-- Mot du coach sur une séance faite par son client : une séance du programme (realisations) ou une séance hors
+-- programme, ajoutée par le client ou venue de sa montre (activites_sport). Un mot par séance, que le coach peut
+-- corriger ou retirer. Le client le lit sous sa séance ; l'appli le prévient par un message (notification habituelle).
+-- Uniquement des ajouts. Peut être collé deux fois sans rien casser.
+
+create table if not exists public.commentaires_seances (
+  id uuid primary key default gen_random_uuid(),
+  coach_id uuid not null references public.coachs (id) on delete cascade,
+  client_id uuid not null references public.clients (id) on delete cascade,
+  realisation_id uuid unique references public.realisations (id) on delete cascade,
+  activite_id uuid unique references public.activites_sport (id) on delete cascade,
+  texte text not null check (length(trim(texte)) between 1 and 1000),
+  cree_le timestamptz not null default now(),
+  modifie_le timestamptz not null default now(),
+  constraint une_seule_seance check (num_nonnulls(realisation_id, activite_id) = 1)
+);
+create index if not exists commentaires_seances_client_idx on public.commentaires_seances (client_id);
+
+alter table public.commentaires_seances enable row level security;
+
+drop policy if exists "client : mots sur ses séances" on public.commentaires_seances;
+create policy "client : mots sur ses séances" on public.commentaires_seances for select
+  using (client_id = public.mon_client_id());
+
+-- Le coach commente les séances de ses clients seulement, et la séance doit bien être celle de ce client.
+drop policy if exists "coach : mots sur les séances de ses clients" on public.commentaires_seances;
+create policy "coach : mots sur les séances de ses clients" on public.commentaires_seances for all
+  using (coach_id = public.mon_coach_id())
+  with check (
+    coach_id = public.mon_coach_id()
+    and public.est_mon_client(client_id)
+    and (realisation_id is null or exists (select 1 from public.realisations r where r.id = realisation_id and r.client_id = commentaires_seances.client_id))
+    and (activite_id is null or exists (select 1 from public.activites_sport a where a.id = activite_id and a.client_id = commentaires_seances.client_id))
+  );
+
+revoke all on public.commentaires_seances from public, anon, authenticated;
+grant select, delete on public.commentaires_seances to authenticated;
+grant insert (id, coach_id, client_id, realisation_id, activite_id, texte) on public.commentaires_seances to authenticated;
+-- Ensuite, seul le texte change.
+grant update (texte, modifie_le) on public.commentaires_seances to authenticated;
+
+
+-- ===== 20261215000000_defis.sql =====
+-- Défis entre clients : le coach lance un défi (pas, eau, séances ou jours actifs) sur une période, choisit les
+-- participants parmi ses clients, et chacun voit le classement. Les scores se calculent à partir de ce qui existe
+-- déjà (suivis du quotidien, séances faites, activités de la montre) : rien de plus à saisir.
+-- Un participant ne voit des autres que leur prénom, l'initiale du nom et le score, par la fonction classement_defi ;
+-- il ne lit jamais leurs relevés. Il peut quitter un défi à tout moment.
+-- Uniquement des ajouts. Peut être collé deux fois sans rien casser.
+
+create table if not exists public.defis (
+  id uuid primary key default gen_random_uuid(),
+  coach_id uuid not null references public.coachs (id) on delete cascade,
+  titre text not null check (length(trim(titre)) between 1 and 80),
+  mesure text not null check (mesure in ('pas', 'eau', 'seances', 'jours_actifs')),
+  -- Objectif personnel facultatif (ex. 300 000 pas) : chacun voit s'il l'a atteint.
+  objectif numeric check (objectif > 0 and objectif <= 10000000),
+  debut date not null,
+  fin date not null,
+  -- Récompense facultative (ex. « 1 séance offerte »), pour le premier ou pour tous ceux qui atteignent l'objectif.
+  recompense text check (recompense is null or length(trim(recompense)) between 1 and 120),
+  recompense_pour text not null default 'premier' check (recompense_pour in ('premier', 'objectif')),
+  -- Le coach coche quand il a remis la récompense.
+  recompense_remise boolean not null default false,
+  cree_le timestamptz not null default now(),
+  constraint periode_defi check (fin >= debut and fin - debut <= 92)
+);
+alter table public.defis add column if not exists recompense text check (recompense is null or length(trim(recompense)) between 1 and 120);
+alter table public.defis add column if not exists recompense_pour text not null default 'premier' check (recompense_pour in ('premier', 'objectif'));
+alter table public.defis add column if not exists recompense_remise boolean not null default false;
+create index if not exists defis_coach_idx on public.defis (coach_id, fin desc);
+
+create table if not exists public.defis_participants (
+  defi_id uuid not null references public.defis (id) on delete cascade,
+  client_id uuid not null references public.clients (id) on delete cascade,
+  ajoute_le timestamptz not null default now(),
+  primary key (defi_id, client_id)
+);
+create index if not exists defis_participants_client_idx on public.defis_participants (client_id);
+
+alter table public.defis enable row level security;
+alter table public.defis_participants enable row level security;
+
+-- Sans passer par une politique de defis_participants (qui lit defis) : pas de boucle entre les deux règles.
+create or replace function public.je_participe(d uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.defis_participants where defi_id = d and client_id = public.mon_client_id())
+$$;
+create or replace function public.est_mon_defi(d uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.defis where id = d and coach_id = public.mon_coach_id())
+$$;
+revoke execute on function public.je_participe(uuid), public.est_mon_defi(uuid) from public, anon;
+grant execute on function public.je_participe(uuid), public.est_mon_defi(uuid) to authenticated;
+
+drop policy if exists "coach : ses défis" on public.defis;
+create policy "coach : ses défis" on public.defis for all
+  using (coach_id = public.mon_coach_id()) with check (coach_id = public.mon_coach_id());
+drop policy if exists "client : les défis où il participe" on public.defis;
+create policy "client : les défis où il participe" on public.defis for select using (public.je_participe(id));
+
+drop policy if exists "coach : participants de ses défis" on public.defis_participants;
+create policy "coach : participants de ses défis" on public.defis_participants for all
+  using (public.est_mon_defi(defi_id)) with check (public.est_mon_defi(defi_id) and public.est_mon_client(client_id));
+drop policy if exists "client : sa participation" on public.defis_participants;
+create policy "client : sa participation" on public.defis_participants for select using (client_id = public.mon_client_id());
+-- Le client quitte un défi quand il veut ; il ne s'inscrit pas tout seul (c'est le coach qui invite).
+drop policy if exists "client : quitter un défi" on public.defis_participants;
+create policy "client : quitter un défi" on public.defis_participants for delete using (client_id = public.mon_client_id());
+
+revoke all on public.defis from public, anon, authenticated;
+grant select, insert, update, delete on public.defis to authenticated;
+revoke all on public.defis_participants from public, anon, authenticated;
+grant select, insert, delete on public.defis_participants to authenticated;
+
+-- Classement : pour le coach du défi ou un participant, et pour personne d'autre (aucune ligne sinon).
+-- Jours comptés à l'heure de Paris, bornes comprises.
+create or replace function public.classement_defi(p_defi uuid)
+returns table (client_id uuid, nom text, score numeric, moi boolean)
+language sql stable security definer set search_path = public as $$
+  with d as (
+    select * from public.defis
+    where id = p_defi and (coach_id = public.mon_coach_id() or public.je_participe(id))
+  ),
+  seances as (
+    select r.client_id, (r.fin at time zone 'Europe/Paris')::date as jour from public.realisations r
+    union all
+    select a.client_id, (a.debut at time zone 'Europe/Paris')::date from public.activites_sport a where not a.retiree
+  )
+  select
+    p.client_id,
+    c.prenom || case when coalesce(trim(c.nom), '') <> '' then ' ' || left(trim(c.nom), 1) || '.' else '' end,
+    case d.mesure
+      when 'pas' then coalesce((select sum(s.valeur) from public.suivis_quotidiens s
+        where s.client_id = p.client_id and s.indicateur = 'pas' and s.jour between d.debut and d.fin), 0)
+      when 'eau' then coalesce((select sum(s.valeur) from public.suivis_quotidiens s
+        where s.client_id = p.client_id and s.indicateur = 'eau' and s.jour between d.debut and d.fin), 0)
+      when 'seances' then (select count(*) from seances x where x.client_id = p.client_id and x.jour between d.debut and d.fin)
+      else (select count(distinct x.jour) from seances x where x.client_id = p.client_id and x.jour between d.debut and d.fin)
+    end::numeric,
+    p.client_id = public.mon_client_id()
+  from d
+  join public.defis_participants p on p.defi_id = d.id
+  join public.clients c on c.id = p.client_id
+$$;
+revoke execute on function public.classement_defi(uuid) from public, anon;
+grant execute on function public.classement_defi(uuid) to authenticated;

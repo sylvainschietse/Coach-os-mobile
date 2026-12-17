@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { estErreurReseau, profilApresVerification, type ProfilGarde } from '@/domain/reseau';
 import { viderMemoire } from '@/lib/memoire';
+import { adresseWeb } from '@/lib/adresse-web';
 import { annulerRappels, oublierCeTelephone } from '@/lib/rappels';
 
 import type { Profil } from './depot';
@@ -47,6 +48,8 @@ interface ValeurSession {
   /** Le compte a été créé par le coach : le client doit choisir son propre mot de passe. */
   motDePasseProvisoire: boolean;
   changerMotDePasse: (nouveau: string) => Promise<string | null>;
+  /** « Mot de passe oublié » : envoie un lien par e-mail. Renvoie un message d'erreur, ou null si c'est parti. */
+  envoyerLienMotDePasse: (email: string) => Promise<string | null>;
   deconnecter: () => Promise<void>;
 }
 
@@ -58,6 +61,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [motDePasseProvisoire, setProvisoire] = useState(false);
   const [email, setEmail] = useState<string>();
   const [sansDossier, setSansDossier] = useState(false);
+  /** Lien « mot de passe oublié » ouvert : le compte est marqué « à remplacer » avant de relire la session. */
+  const recuperation = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const db = supabase;
+    const { data } = db.auth.onAuthStateChange((evenement) => {
+      if (evenement !== 'PASSWORD_RECOVERY') return;
+      // Le lien du mail connecte la personne : elle doit tout de suite choisir un nouveau mot de passe,
+      // même si elle ferme l'appli entre-temps. On réutilise l'écran « Choisis ton mot de passe ».
+      // (Hors du rappel : supabase interdit d'attendre un appel au serveur à l'intérieur.)
+      recuperation.current = new Promise<void>((fin) =>
+        setTimeout(async () => {
+          await db.auth.updateUser({ data: { mot_de_passe_provisoire: true } }).catch(() => undefined);
+          setProvisoire(true);
+          lireGarde().then((g) => g && garder({ ...g, provisoire: true }));
+          fin();
+        }, 0),
+      );
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   const lireProvisoire = useCallback(async () => {
     if (!supabase) return setProvisoire(false);
@@ -119,6 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   const actualiser = useCallback(async () => {
     if (!supabase) return null;
+    await recuperation.current;
     const { data } = await supabase.auth.getUser();
     if (!data.user) return null;
     setEmail(data.user.email ?? undefined);
@@ -186,6 +212,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return null;
   }, []);
 
+  const envoyerLienMotDePasse = useCallback(async (adresse: string) => {
+    if (!supabase) return 'Indisponible en mode démo.';
+    const email = adresse.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Indique l’adresse e-mail de ton compte.';
+    // Le lien revient sur l'appli (ou sur le site, depuis un ordinateur), qui demande alors le nouveau mot de passe.
+    const retour = Platform.OS === 'web' ? adresseWeb('auth') : Linking.createURL('auth');
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: retour });
+    if (error?.status === 429) return 'Un lien vient déjà de partir. Regarde tes e-mails (et les indésirables), ou réessaie dans une minute.';
+    if (error) return 'L’e-mail n’a pas pu partir. Vérifie ta connexion et réessaie.';
+    return null;
+  }, []);
+
   const deconnecter = useCallback(async () => {
     // Avant de quitter le compte : ce téléphone ne reçoit plus ses messages, ni ses rappels.
     await oublierCeTelephone().catch(() => undefined);
@@ -213,6 +251,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         deconnecter,
         motDePasseProvisoire,
         changerMotDePasse,
+        envoyerLienMotDePasse,
       }}>{children}</Contexte.Provider>
   );
 }

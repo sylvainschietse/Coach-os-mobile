@@ -62,6 +62,12 @@ describe('depuis le début', () => {
     const d = depuisLeDebut([{ date: '2026-11-02', valeur: 30 }])!;
     expect(phraseProgres(squat, d, dateCourte)).toBe('Première fois notée le 2 nov. Refais-le pour voir ta courbe monter.');
   });
+  it('pour le coach : à la troisième personne', () => {
+    const d = depuisLeDebut(squat.points)!;
+    expect(phraseProgres(squat, d, dateCourte, 'Emilie')).toBe('+10 kg depuis sa première fois, le 3 sept. : de 40 à 50 kg.');
+    const une = depuisLeDebut([{ date: '2026-11-29', valeur: 8 }])!;
+    expect(phraseProgres(squat, une, dateCourte, 'Emilie')).toBe('Noté une seule fois, le 29 nov. La courbe apparaîtra quand Emilie le refera.');
+  });
   it('signe : + , − et = quand rien ne bouge', () => {
     expect([signeForce(2.5, 'kg'), signeForce(-1, 'reps'), signeForce(0.01, 'kg')]).toEqual(['+2,5 kg', '−1 reps', '=']);
   });

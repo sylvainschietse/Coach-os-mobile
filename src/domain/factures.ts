@@ -29,7 +29,14 @@ export interface Facture {
   total: number;
   moyen?: string;
   payeLe?: string;
+  /** « J'ai payé » : le client a indiqué son règlement (horodatage), en attente de la confirmation du coach. */
+  declareePayeeLe?: string;
+  declareeMoyen?: MoyenDeclare;
 }
+
+/** Moyens que le client peut indiquer avec « J'ai payé » (Stripe se note tout seul). */
+export const MOYENS_DECLARES = ['Virement', 'Espèces', 'Chèque', 'Carte bancaire'] as const;
+export type MoyenDeclare = (typeof MOYENS_DECLARES)[number];
 
 /** En-tête réglé par le coach dans « Mon profil ». */
 export interface EnteteFacture {

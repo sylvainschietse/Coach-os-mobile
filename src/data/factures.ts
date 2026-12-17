@@ -1,6 +1,16 @@
 // Factures : en-tête du coach, numérotation de chaque client, factures émises (lecture seule) et émission d'un bouton.
 // Les prélèvements, mois et séances du mois sont facturés d'office par la base ; ici, le coach facture une ligne d'un bouton.
-import { COULEUR_FACTURE, erreursEntete, MENTIONS_FACTURE, nettoyerIban, nettoyerPrefixe, type EnteteFacture, type Facture, type LigneFacture } from '@/domain/factures';
+import {
+  COULEUR_FACTURE,
+  erreursEntete,
+  MENTIONS_FACTURE,
+  nettoyerIban,
+  nettoyerPrefixe,
+  type EnteteFacture,
+  type Facture,
+  type LigneFacture,
+  type MoyenDeclare,
+} from '@/domain/factures';
 
 import { supabase } from './supabase';
 
@@ -50,6 +60,8 @@ const versFacture = (l: LigneBase): Facture => ({
   total: Number(l.total),
   moyen: (l.moyen as string | null) ?? undefined,
   payeLe: (l.paye_le as string | null) ?? undefined,
+  declareePayeeLe: (l.declaree_payee_le as string | null) ?? undefined,
+  declareeMoyen: (l.declaree_moyen as MoyenDeclare | null) ?? undefined,
 });
 
 // ---------- Démo : tout reste en mémoire le temps de la visite ----------
@@ -266,5 +278,19 @@ export const factures = {
     if (!supabase) throw new Error(FACTURE_DEMO);
     const { error } = await supabase.rpc('facturer_paiement', { p_paiement: paiementId });
     if (error) throw new Error(error.message || 'Facture non créée, réessaie dans un instant.');
+  },
+
+  /** Client : « J'ai payé » sur une facture à régler (moyen null : annule l'indication). Le coach est prévenu. */
+  async declarerPayee(factureId: string, moyen: MoyenDeclare | null): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase.rpc('declarer_facture_payee', { p_facture: factureId, p_moyen: moyen });
+    if (error) throw new Error(error.message || 'Non enregistré, réessaie dans un instant.');
+  },
+
+  /** Coach : confirme le règlement indiqué par le client ; la facture et ses lignes de paiement passent en payé. */
+  async confirmerPayee(factureId: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase.rpc('confirmer_facture_payee', { p_facture: factureId });
+    if (error) throw new Error(error.message || 'Paiement non confirmé, réessaie dans un instant.');
   },
 };

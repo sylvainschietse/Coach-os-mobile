@@ -8,6 +8,7 @@ import { useCharger } from '@/lib/useCharger';
 
 import { Bouton, Carte, Chargement, ChampTexte, Erreur, Puce, Puces, SousTitre, Texte } from '../composants';
 import { couleurs, espace } from '../theme';
+import { VignetteExercice } from '../entrainement/vignette-exercice';
 
 const MESURES_PERSO: { libelle: string; mesures: Mesure[] }[] = [
   { libelle: 'Charge et répétitions', mesures: ['charge', 'repetitions'] },
@@ -92,14 +93,20 @@ export function ChoixExercice({
               paddingHorizontal: espace(2),
               borderRadius: 10,
               backgroundColor: pressed ? couleurs.rougeClair : couleurs.fond,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: espace(3),
             })}
           >
-            <Texte style={{ fontSize: 15 }}>{e.nom}</Texte>
-            {(e.famille || e.muscles?.length) && (
-              <Texte doux style={{ fontSize: 12 }}>
-                {[e.famille, e.muscles?.join(', ')].filter(Boolean).join(' · ')}
-              </Texte>
-            )}
+            <VignetteExercice videoUrl={e.videoUrl} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Texte style={{ fontSize: 15 }}>{e.nom}</Texte>
+              {(e.famille || e.muscles?.length) && (
+                <Texte doux style={{ fontSize: 12 }}>
+                  {[e.famille, e.muscles?.join(', ')].filter(Boolean).join(' · ')}
+                </Texte>
+              )}
+            </View>
           </Pressable>
         ))}
       </View>

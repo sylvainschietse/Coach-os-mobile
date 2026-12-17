@@ -5,16 +5,17 @@
 // watts au lieu de « charge × répétitions ».
 import { router } from 'expo-router';
 import { AlertCircle, CheckCircle2, ChevronDown, PlayCircle, Timer } from '@/ui/icones';
-import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { ecouterVideos, videos } from '@/data/videos-mouvement';
+import { deplierGroupes } from '@/domain/groupes';
 import { heureParis } from '@/domain/activites';
 import { aujourdhuiParis, dureeCourte, formatDeLigne, lireObjectif, prescriptionClient, suggestionPourcentage, titreClient, typeDeLigne, type Reference } from '@/domain/entrainement';
 import type { RealisationLue } from '@/domain/entrainement-etat';
 import { circuitAlterne, resumeAlternance, resumeMinuteur } from '@/domain/minuteur';
-import type { Remplacement } from '@/domain/seance-blocs';
+import { consigneBloc, enchaine, enTeteBloc, type Remplacement } from '@/domain/seance-blocs';
 import type { Adaptation } from '@/domain/seance-adaptee';
 import type { LignePrescription, Mesure, Seance, SerieRealisee, Valeurs } from '@/domain/types';
 import { videosDeLExercice, type ContexteVideo, type VideoMouvement } from '@/domain/videos-mouvement';
@@ -24,11 +25,16 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 
 import { couleurs, polices } from '../theme';
 import { Action, Ligne, TexteLong, ts } from './commun';
+import { AllureReelle, AllureVma } from './allure-vma';
+import { RemplirAvecMontre } from './montre-course';
+import { CetteSemaine, semaineDe } from './cette-semaine';
+import { chronoDeLigne, distancePrevue, dureePrevue, resumeChronoCourse } from '@/domain/semaine-programme';
 import { PastilleElastique } from './elastique';
 import { SurTaMachine, useMarquesClient } from './sur-ta-machine';
 import { VideosExercice } from './videos-mouvement';
 import { VignetteVideo } from './vignette-video';
 import { etatA11y } from '@/lib/accessibilite';
+import { lireDuree } from '@/domain/suivi-course';
 
 export type Champ = { m: Mesure; titre: string; unite: string; decimal: boolean; max: number };
 export type Brouillon = {
@@ -63,7 +69,7 @@ export type SaisieLibre = {
 
 export const CHARGE: Champ = { m: 'charge', titre: 'Charge (kg)', unite: 'kg', decimal: true, max: 1000 };
 const REPS: Champ = { m: 'repetitions', titre: 'Répétitions', unite: 'reps', decimal: false, max: 500 };
-const DUREE: Champ = { m: 'duree', titre: 'Durée (s)', unite: 's', decimal: false, max: 86400 };
+const DUREE: Champ = { m: 'duree', titre: 'Durée (s ou min:s)', unite: 'min:s', decimal: false, max: 86400 };
 const DISTANCE: Champ = { m: 'distance', titre: 'Distance (m)', unite: 'm', decimal: true, max: 1000000 };
 const CALORIES: Champ = { m: 'calories', titre: 'Calories', unite: 'cal', decimal: false, max: 10000 };
 const WATTS: Champ = { m: 'watts', titre: 'Puissance (W)', unite: 'W', decimal: false, max: 5000 };
@@ -80,9 +86,18 @@ export function champsSaisie(l: LignePrescription): Champ[] {
 }
 
 export const nombre = (v: string) => Number(v.trim().replace(',', '.'));
+/** Valeur d'une case ; la durée s'écrit aussi « 45:00 » ou « 1:05:30 » (en secondes sinon). */
+export const valeurSaisie = (c: Pick<Champ, 'm'>, v: string) => (c.m === 'duree' && v.includes(':') ? (lireDuree(v) ?? NaN) : nombre(v));
+/** Clavier d'une case : la durée a besoin des deux-points (« 45:00 »). */
+export const clavier = (c: Pick<Champ, 'm' | 'decimal'>) =>
+  c.m === 'duree'
+    ? ({ inputMode: 'text', keyboardType: Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default' } as const)
+    : c.decimal
+      ? ({ inputMode: 'decimal', keyboardType: 'decimal-pad' } as const)
+      : ({ inputMode: 'numeric', keyboardType: 'number-pad' } as const);
 export const invalide = (c: Champ, v?: string) => {
   if (!v?.trim()) return false;
-  const n = nombre(v);
+  const n = valeurSaisie(c, v);
   return !Number.isFinite(n) || n < 0 || n > c.max || (!c.decimal && !Number.isInteger(n));
 };
 export const vide = (): Brouillon => ({ vals: {}, note: null, com: '', envoiId: nouvelId(), debut: new Date().toISOString() });
@@ -94,10 +109,17 @@ export const sale = (d: Brouillon) =>
  */
 export function proposition(l: LignePrescription, m: Mesure, avant?: number): number | undefined {
   const cible =
-    m === 'duree' ? l.dureeS : m === 'distance' ? l.distanceM : m === 'charge' ? l.chargeIndicative : m === 'repetitions' ? l.repetitionsMin : undefined;
+    m === 'duree' ? (l.dureeS ?? dureePrevue(l)) : m === 'distance' ? (l.distanceM ?? distancePrevue(l)) : m === 'charge' ? l.chargeIndicative : m === 'repetitions' ? l.repetitionsMin : undefined;
   return m === 'charge' ? (avant ?? cible) : (cible ?? avant);
 }
-const ecrit = (x: number) => String(x).replace('.', ',');
+/** Valeur proposée écrite dans une case : la durée en « 45:00 » dès une minute. */
+export const ecrit = (x: number, m?: Mesure) => (m === 'duree' && x >= 60 ? dureeSaisie(x) : String(x).replace('.', ','));
+const dureeSaisie = (s: number) => {
+  const t = Math.round(s);
+  const h = Math.floor(t / 3600);
+  const mm = String(Math.floor((t % 3600) / 60)).padStart(h ? 2 : 1, '0');
+  return `${h ? `${h}:` : ''}${mm}:${String(t % 60).padStart(2, '0')}`;
+};
 
 /** Remplit les cases vides des séries avec les valeurs proposées : une série (n) ou toutes. */
 export function validerSeries(d: Brouillon, l: LignePrescription, precedentes: Record<number, Valeurs>, n?: number): Brouillon {
@@ -109,7 +131,7 @@ export function validerSeries(d: Brouillon, l: LignePrescription, precedentes: R
     const ligne = { ...vals[k] };
     for (const c of champs) {
       const p = proposition(l, c.m, precedentes[i]?.[c.m]);
-      if (!ligne[c.m]?.trim() && p !== undefined) ligne[c.m] = ecrit(p);
+      if (!ligne[c.m]?.trim() && p !== undefined) ligne[c.m] = ecrit(p, c.m);
     }
     vals[k] = ligne;
   }
@@ -127,7 +149,7 @@ export function seriesDuBrouillon(lignes: LignePrescription[], d: Brouillon): Se
     for (let n = 1; n <= Math.max(1, l.series); n++) {
       const v = d.vals[`${l.id}:${n}`] ?? {};
       const valeurs: Valeurs = {};
-      champs.forEach((c) => v[c.m]?.trim() && (valeurs[c.m] = nombre(v[c.m]!)));
+      champs.forEach((c) => v[c.m]?.trim() && (valeurs[c.m] = valeurSaisie(c, v[c.m]!)));
       if (Object.keys(valeurs).length) series.push({ id: nouvelId(), ligneId: l.id, exerciceId, index: n - 1, valeurs, suggestion: {} });
     }
   }
@@ -139,7 +161,7 @@ export type Enregistrement = { resultat: 'enregistree' | 'doublon' };
 export function SeanceLog({
   clientId,
   cycleId,
-  seance,
+  seance: seanceBrute,
   historique,
   references,
   planificationId,
@@ -170,6 +192,8 @@ export function SeanceLog({
   onRepos: (secondes: number, libelle: string) => void;
   onEnregistre: (r: Enregistrement) => void;
 }) {
+  // Exercices associés dans un bloc (biset au milieu d'exercices seuls) : chaque groupe devient un bloc enchaîné.
+  const seance = useMemo(() => ({ ...seanceBrute, blocs: deplierGroupes(seanceBrute.blocs) }), [seanceBrute]);
   const cle = `coachos:brouillon:${clientId}:${cycleId}:${seance.id}`;
   const [d, setD] = useState<Brouillon>(vide);
   const [pret, setPret] = useState(false);
@@ -318,6 +342,27 @@ export function SeanceLog({
             const alterne = circuitAlterne(b);
             return (
               <Fragment key={b.id}>
+                {!alterne && (enchaine(b) || b.minuteur) && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={ts.doux}>
+                      <Text style={{ fontFamily: polices.texteGras, color: couleurs.texte }}>{b.titre}</Text> · {enTeteBloc(b)}
+                      {consigneBloc(b) ? ` : ${consigneBloc(b)}` : ''}
+                    </Text>
+                    {b.minuteur && (
+                      <Ligne>
+                        <Action
+                          petit
+                          variante="contour"
+                          icone={Timer}
+                          libelle={`Chrono · ${resumeMinuteur(b.minuteur)}`}
+                          onPress={() =>
+                            router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(b.minuteur), titre: b.titre, noms: JSON.stringify(b.lignes.map((l) => l.exercice.nom)) } })
+                          }
+                        />
+                      </Ligne>
+                    )}
+                  </View>
+                )}
                 {alterne && (
                   <View style={{ gap: 6 }}>
                     <Text style={ts.doux}>
@@ -512,6 +557,7 @@ function LigneSaisie({
   onRepos: (secondes: number, libelle: string) => void;
 }) {
   const champs = champsSaisie(l);
+  const chrono = chronoDeLigne(l);
   const premier = champs[0];
   const suggestion = premier === CHARGE ? suggestionPourcentage(l.exercice.id, l.chargeIntensite ?? '', l.consignes ?? '', references) : null;
   const repos = l.recuperationS && l.recuperationS > 0 ? Math.min(3600, Math.round(l.recuperationS)) : 60;
@@ -535,6 +581,8 @@ function LigneSaisie({
         {l.exercice.videoUrl && <VignetteVideo url={l.exercice.videoUrl} nom={l.exercice.nom} largeur={96} />}
       </View>
       <TexteLong texte={l.consignes} style={{ fontSize: 13, color: couleurs.texteDoux }} />
+      <CetteSemaine ligne={l} />
+      <AllureVma texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
       <View style={{ marginTop: 6 }}>
         <SurTaMachine exercice={l.exercice} marques={marques} />
       </View>
@@ -546,13 +594,14 @@ function LigneSaisie({
           libelle={`Repos ${dureeCourte(repos)}${l.recuperationS ? '' : ' · ajustable'}`}
           onPress={() => onRepos(repos, l.exercice.nom)}
         />
-        {l.minuteur && (
+        <RemplirAvecMontre l={l} dejaRempli={!!d.vals[`${l.id}:1`]?.duree?.trim()} desactive={occupe || apercu} onChanger={onChanger} />
+        {chrono && (
           <Action
             petit
             variante="contour"
             icone={Timer}
-            libelle={`Chrono · ${resumeMinuteur(l.minuteur)}`}
-            onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(l.minuteur), titre: l.exercice.nom } })}
+            libelle={`Chrono · ${l.minuteur ? resumeMinuteur(chrono) : resumeChronoCourse(chrono)}`}
+            onPress={() => router.push({ pathname: '/client/minuteur', params: { config: JSON.stringify(chrono), titre: l.exercice.nom } })}
           />
         )}
         {aProposition && (
@@ -625,10 +674,9 @@ function LigneSaisie({
                   <TextInput
                     accessibilityLabel={`${l.exercice.nom}, série ${n}, ${c.titre.toLowerCase().replace(/ \(.*\)/, '')}${c.m === 'repetitions' ? '' : ` en ${c.unite}`}`}
                     aria-invalid={invalide(c, v[c.m])}
-                    inputMode={c.decimal ? 'decimal' : 'numeric'}
-                    keyboardType={c.decimal ? 'decimal-pad' : 'number-pad'}
+                    {...clavier(c)}
                     editable={!apercu && !occupe}
-                    placeholder={avant !== undefined ? String(avant).replace('.', ',') : c.unite}
+                    placeholder={avant !== undefined ? ecrit(avant, c.m) : c.unite}
                     placeholderTextColor={avant !== undefined ? '#9EA3AD' : couleurs.suggestion}
                     value={v[c.m] ?? ''}
                     onChangeText={(x) => onChanger(k, c.m, x)}
@@ -651,6 +699,9 @@ function LigneSaisie({
           </View>
         );
       })}
+      {champs.some((c) => c.m === 'distance') && (
+        <AllureReelle texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} series={numeros.map((n) => d.vals[`${l.id}:${n}`] ?? {})} prevuS={l.dureeS ?? dureePrevue(l)} />
+      )}
       {!apercu && <VideosExercice contexte={contexteVideo} videos={videosDeLExercice(videosClient, l, new Date())} onChange={onVideos} />}
     </View>
   );

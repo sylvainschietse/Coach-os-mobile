@@ -36,6 +36,10 @@ export interface DemandeCreation {
   };
 }
 
+// Une description dictée peut être longue (toute une séance exercice par exercice) : de la marge, sans dépasser ce que
+// la fonction creer-seance accepte une fois le plan ajouté.
+const DEMANDE_MAX = 6000;
+
 const TITRES: Record<ActionCreation, string> = {
   programme: 'Créer un programme',
   seance: 'Créer une séance',
@@ -341,9 +345,10 @@ export function CreationEntrainement({
                   libelle="Ce que tu veux dans la séance"
                   long
                   dictee
+                  max={DEMANDE_MAX}
                   valeur={demande}
                   aide="Ex. : full body 45 min pour une femme de 50 ans débutante, haltères et élastiques, genou sensible, finir par 10 min de vélo."
-                  onChange={(v) => !occupe && setDemande(v.slice(0, 2000))}
+                  onChange={(v) => !occupe && setDemande(v.slice(0, DEMANDE_MAX))}
                 />
                 <Ligne style={{ justifyContent: 'flex-end' }}>
                   <Action petit libelle={occupe && !proposition ? 'Proposition en cours…' : proposition ? 'Proposer à nouveau' : 'Proposer la séance'} desactive={occupe || demande.trim().length < 5} onPress={proposer} />
@@ -365,9 +370,10 @@ export function CreationEntrainement({
                   libelle="Ce que tu veux dans le programme"
                   long
                   dictee
+                  max={DEMANDE_MAX}
                   valeur={demande}
                   aide="Ex. : femme de 50 ans débutante, remise en forme, 3 séances de 45 min par semaine, haltères et élastiques à la maison, genou sensible."
-                  onChange={(v) => !occupe && setDemande(v.slice(0, 2000))}
+                  onChange={(v) => !occupe && setDemande(v.slice(0, DEMANDE_MAX))}
                 />
                 <Ligne style={{ justifyContent: 'flex-end' }}>
                   <Action

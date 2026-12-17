@@ -189,11 +189,14 @@ export function ListeChoix<T>({
   onChoisir,
   vide,
   hauteur = 224,
+  image,
 }: {
   elements: T[] | null;
   cle: (x: T) => string;
   libelle: (x: T) => string;
   detail?: (x: T) => string | undefined;
+  /** Petite image devant le libellé (vignette d'exercice). */
+  image?: (x: T) => ReactNode;
   choisi?: string;
   onChoisir: (x: T) => void;
   vide?: string;
@@ -219,8 +222,9 @@ export function ListeChoix<T>({
               {...roleWeb('option')}
               {...etatA11y({ selected: actif })}
               onPress={() => onChoisir(x)}
-              style={(e) => [styles.option, survol(e) && { backgroundColor: couleurs.discret }, actif && { backgroundColor: couleurs.rougeClair }]}
+              style={(e) => [styles.option, image && { gap: 12 }, survol(e) && { backgroundColor: couleurs.discret }, actif && { backgroundColor: couleurs.rougeClair }]}
             >
+              {image?.(x)}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[styles.optionTexte, actif && { fontFamily: polices.texteMoyen, color: couleurs.rougeTexte }]}>{libelle(x)}</Text>
                 {d ? <Text style={styles.optionDetail}>{d}</Text> : null}

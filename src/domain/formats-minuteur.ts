@@ -264,7 +264,12 @@ export const NOMS_SONNERIES: Record<Sonnerie, string> = { gong: 'Gong', sifflet:
 export const resumeSon = (s: Son) => [NOMS_SONNERIES[s.sonnerie], s.preparationS ? `départ ${s.preparationS} s` : null].filter(Boolean).join(' · ');
 
 /** Le chrono réglé par le coach dans une séance devient des intervalles. */
-export const depuisSeance = (c: ConfigMinuteur): Reglage => ({ ...BASE, format: 'intervalles', ...c });
+/** Le chrono prévu par le coach, en réglage du minuteur : EMOM, AMRAP et for time gardent leur déroulé. */
+export function depuisSeance({ type, ...c }: ConfigMinuteur): Reglage {
+  if (type === 'emom') return { ...BASE, format: 'emom', tours: c.tours, minuteS: c.travailS };
+  if (type === 'amrap' || type === 'fortime') return { ...BASE, format: type, dureeS: c.travailS };
+  return { ...BASE, format: type === 'tabata' ? 'tabata' : 'intervalles', ...c };
+}
 
 const SONNERIES = Object.keys(NOMS_SONNERIES) as Sonnerie[];
 

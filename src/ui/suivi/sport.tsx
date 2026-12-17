@@ -15,6 +15,7 @@ import { messageErreur, useCharger } from '@/lib/useCharger';
 
 import { Bouton, Carte, Chargement, Erreur, SousTitre, Texte } from '../composants';
 import { couleurs, espace } from '../theme';
+import { CommentaireCoach, commenteeActivite, infosActivite, MotDuCoach } from '../entrainement/commentaire-seance';
 import { AjoutActiviteLibre, DetailActiviteLibre, FormulaireActiviteLibre } from './activite-libre';
 
 const APPLIS: Record<string, string> = {
@@ -348,6 +349,11 @@ export function LigneActivite({
           </View>
         )}
       </View>
+      {proprietaire ? (
+        <MotDuCoach clientId={a.clientId} cible={{ type: 'activite', id: a.id }} />
+      ) : (
+        <CommentaireCoach replie seance={commenteeActivite(a)} infos={infosActivite(a)} />
+      )}
     </View>
   );
 }

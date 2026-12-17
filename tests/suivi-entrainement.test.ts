@@ -104,6 +104,28 @@ describe('évolutions', () => {
     ]);
   });
 
+  it('les séances notées hors programme ajoutent leurs exercices, même tapés à la main', () => {
+    const libres = [
+      {
+        debut: '2026-10-20T17:00:00.000Z',
+        exercices: [
+          { exerciceId: 'exo-squat', nom: 'Squat', series: [{ charge: 50, repetitions: 5 }, {}] },
+          { nom: 'Hip thrust ', series: [{ charge: 60, repetitions: 10 }] },
+        ],
+      },
+      { debut: '2026-10-27T17:00:00.000Z', exercices: [{ nom: 'hip thrust', series: [{ charge: 70, repetitions: 8 }] }] },
+    ];
+    const courbes = courbesExercices([r2, r1], libres);
+    const squat = courbes.find((c) => c.exerciceId === 'exo-squat')!;
+    expect(squat.points.map((p) => [p.date, p.chargeMax, p.repsChargeMax])).toEqual([
+      ['2026-10-06', 42, 8],
+      ['2026-10-13', 45, 10],
+      ['2026-10-20', 50, 5],
+    ]);
+    const hip = courbes.find((c) => c.exerciceId === 'nom:hip thrust')!;
+    expect([hip.nom, hip.points.map((p) => p.chargeMax)]).toEqual(['Hip thrust', [60, 70]]);
+  });
+
   it('bilan par semaine et ressenti moyen', () => {
     const semaines = semainesDuCycle({ cycle: { debut: '2026-10-05', fin: '2026-10-18' }, jour: '2026-10-14', realisations: [r1, r2], planifications: [] });
     expect(bilanParSemaine(semaines, [r1, r2])).toEqual([

@@ -2,6 +2,7 @@
 // Le mode démo applique ici les mêmes contrôles que les fonctions SQL (activer_cycle, planifier_seance,
 // enregistrer_realisation, mettre_a_la_corbeille) pour qu'un essai sur l'appareil se comporte comme la vraie app.
 import { appliquerCycle, aujourdhuiParis, avancementCycle, jourParis, type StatutCycle } from './entrainement';
+import { seanceDeLaSemaine, semaineDuProgramme } from './semaine-programme';
 import type { LignePrescription, Programme, Seance, SerieRealisee, Valeurs } from './types';
 
 export type ModeLien = 'Modèle' | 'Copie personnalisée';
@@ -337,12 +338,16 @@ export function espaceClient(e: Etat, clientId: string, jour = aujourdhuiParis()
   const planning = cyclesDuClient(e, clientId).filter((c) => c.statut === 'Actif' || c.statut === 'Terminé');
   const actif = planning.find((c) => c.statut === 'Actif');
   const p = actif?.programmeId ? e.programmes.find((x) => x.id === actif.programmeId) : undefined;
+  const avancement = actif && avancementCycle(actif, jour);
+  const seances: Seance[] = p ? visibles(e, p.id).map(({ coachId: _c, supprimeLe: _s, retraits: _r, ...s }) => s) : [];
+  // Programme écrit semaine par semaine : chaque ligne prend les chiffres de la semaine en cours.
+  const semaine = semaineDuProgramme(seances, avancement?.semaine);
   return {
     suivi,
     planning,
-    cycle: actif && { ...actif, ...avancementCycle(actif, jour) },
+    cycle: actif && avancement && { ...actif, ...avancement },
     programme: p && sansStockage(p),
-    seances: p ? visibles(e, p.id).map(({ coachId: _c, supprimeLe: _s, retraits: _r, ...s }) => s) : [],
+    seances: seances.map((s) => seanceDeLaSemaine(s, semaine)),
     realisations: e.realisations.filter((r) => r.clientId === clientId).sort((a, b) => b.fin.localeCompare(a.fin)),
   };
 }

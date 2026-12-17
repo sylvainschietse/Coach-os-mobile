@@ -34,9 +34,8 @@ export function cyclesValides(v: unknown): v is Required<VarianteCycle>[] {
       typeof x.recuperationS === 'number' &&
       x.recuperationS >= 0 &&
       x.recuperationS <= 600 &&
-      typeof x.rir === 'number' &&
-      x.rir >= 0 &&
-      x.rir <= 5 &&
+      // RIR vide (null) pour la course, la marche, le cardio : la variante reste valable.
+      (x.rir === null || (typeof x.rir === 'number' && x.rir >= 0 && x.rir <= 5)) &&
       ['chargeIntensite', 'tempo', 'consignes', 'progressionPrevue'].every((k) => typeof x[k] === 'string') &&
       (x.exercice === undefined || (typeof x.exercice?.id === 'string' && typeof x.exercice?.nom === 'string' && x.exercice.nom.length > 0)),
   );
@@ -59,7 +58,7 @@ export function appliquerCycle(l: LignePrescription, cycle = 1): LignePrescripti
     repetitionsMin: reps?.min,
     repetitionsMax: reps?.max,
     recuperationS: v.recuperationS,
-    rir: Number(v.rir),
+    rir: v.rir === null || v.rir === undefined ? undefined : Number(v.rir),
     // Texte vide dans la variante : on garde celui de la ligne (le catalogue ne le répète pas pour chaque cycle).
     chargeIntensite: v.chargeIntensite || ligne.chargeIntensite,
     tempo: v.tempo || ligne.tempo,

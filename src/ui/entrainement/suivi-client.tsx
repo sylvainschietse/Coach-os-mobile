@@ -31,6 +31,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 import { Puce, Puces } from '../composants';
 import { Modale } from '../crm/dossier';
 import { DetailActiviteLibre, resumeActivite } from '../suivi/activite-libre';
+import { CommentaireCoach, commenteeActivite, commenteeRealisation, infosActivite, infosRealisation } from './commentaire-seance';
 import { ActivitesHorsProgramme, useActivitesClient } from '../suivi/activites-hors-programme';
 import { Courbe } from '../suivi/courbe';
 import { couleurs, polices } from '../theme';
@@ -329,7 +330,11 @@ export function DetailSeanceModale({
   return (
     <Modale titre={titre} onFermer={onFermer}>
       {ouverte.type === 'programme' && <DetailSeance r={ouverte.r} toutes={toutes} prescriptions={prescriptions} videos={liste} sansTitre />}
+      {ouverte.type === 'programme' && (
+        <CommentaireCoach key={ouverte.r.id} seance={commenteeRealisation(ouverte.r)} infos={infosRealisation(ouverte.r, toutes, prescriptions)} />
+      )}
       {ouverte.type === 'libre' && <DetailLibre a={ouverte.a} />}
+      {ouverte.type === 'libre' && <CommentaireCoach key={ouverte.a.id} seance={commenteeActivite(ouverte.a)} infos={infosActivite(ouverte.a)} />}
       {ouverte.type === 'creneau' && (
         <Text style={ts.texte}>
           {ouverte.p.statut === 'manquee'

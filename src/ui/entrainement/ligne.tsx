@@ -23,7 +23,7 @@ import {
 } from '@/domain/entrainement';
 import { usageElastique, type ElastiqueLigne } from '@/domain/elastiques';
 import { rechercherExercices } from '@/domain/programmes';
-import type { Exercice, LignePrescription } from '@/domain/types';
+import type { Bloc, Exercice, LignePrescription } from '@/domain/types';
 import { nouvelId } from '@/lib/identifiant';
 import { useCharger } from '@/lib/useCharger';
 
@@ -31,6 +31,8 @@ import { Choix, Modale, Repliable, Recherche, Saisie } from '../crm/dossier';
 import { couleurs, polices } from '../theme';
 import { Action, Ligne, ListeChoix, ts } from './commun';
 import { ChoixElastique } from './elastique';
+import { VignetteExercice } from './vignette-exercice';
+import { VignetteVideo } from './vignette-video';
 
 export type ModeLigne = 'add' | 'edit' | 'replace';
 const TITRES: Record<ModeLigne, string> = { add: 'Ajouter un exercice', edit: 'Modifier la prescription', replace: 'Remplacer l’exercice' };
@@ -51,8 +53,8 @@ export function DialogueLigne({
 }: {
   mode: ModeLigne;
   ligne?: LignePrescription;
-  /** Blocs de la séance : la ligne est rangée dans celui choisi. */
-  blocs: { id: string; titre: string }[];
+  /** Blocs de la séance : la ligne est rangée dans celui choisi. Le format dit si on enchaîne (biset, circuit…). */
+  blocs: (Pick<Bloc, 'id' | 'titre'> & Partial<Pick<Bloc, 'format'>>)[];
   blocInitial?: string;
   onFermer: () => void;
   /** Enregistre la séance ; une erreur reste affichée dans la boîte. */
@@ -98,6 +100,9 @@ export function DialogueLigne({
     format !== 'objectif' || (objectifsPour(type).includes(objectif) && objectifValide(objectif, valeurObjectif) && (objectif !== 'temps' || Number(valeurObjectif) <= 36000));
   const tempsOk = format !== 'temps' || (Number(f.dureeS) > 0 && Number(f.dureeS) <= 36000);
   const valide = !Object.keys(erreurs).length && objectifOk && tempsOk && !!f.bloc;
+  // Bloc enchaîné (biset, superset, circuit…) : les séries sont des tours, le repos vient après le tour.
+  const blocChoisi = blocs.find((b) => b.id === f.bloc);
+  const enchainement = blocChoisi?.format && blocChoisi.format !== 'Classique' ? blocChoisi.format : undefined;
 
   const liste = useMemo(() => {
     const tous = (catalogue.donnee ?? []).filter((e) => e.id !== (mode === 'replace' ? ligne?.exercice.id : ''));
@@ -186,15 +191,20 @@ export function DialogueLigne({
               cle={(e) => e.id}
               libelle={(e) => e.nom}
               detail={(e) => [e.famille, e.materiel?.join(', '), usageElastique(e) === 'aide' && 'élastique possible (aide)'].filter(Boolean).join(' · ') || undefined}
+              image={(e) => <VignetteExercice videoUrl={e.videoUrl} />}
               choisi={exercice?.id}
               onChoisir={choisir}
-              hauteur={192}
+              hauteur={280}
             />
           )}
           {exercice && (
-            <Text style={[ts.doux, { color: couleurs.texte }]}>
-              Sélection : <Text style={{ fontFamily: polices.texteGras }}>{exercice.nom}</Text>
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {exercice.videoUrl ? <VignetteVideo url={exercice.videoUrl} nom={exercice.nom} largeur={112} /> : null}
+              <Text style={[ts.doux, { color: couleurs.texte, flex: 1 }]}>
+                Sélection : <Text style={{ fontFamily: polices.texteGras }}>{exercice.nom}</Text>
+                {exercice.videoUrl ? <Text style={ts.doux}>{'\n'}Touche l’image pour voir la démonstration.</Text> : null}
+              </Text>
+            </View>
           )}
           {erreurs.exercice && <Text style={[ts.erreur, { fontSize: 12 }]}>{erreurs.exercice}</Text>}
         </View>
@@ -203,6 +213,11 @@ export function DialogueLigne({
       )}
 
       <Choix libelle="Bloc" vide={null} choix={blocs.map((b) => b.titre)} valeur={blocs.find((b) => b.id === f.bloc)?.titre} onChange={(t) => setF({ ...f, bloc: blocs.find((b) => b.titre === t)?.id ?? f.bloc })} />
+      {enchainement && (
+        <Text style={[ts.doux, { marginTop: -4 }]}>
+          Bloc en {enchainement.toLowerCase()} : les exercices s’enchaînent sans pause. « Séries » compte les tours, et le repos se met sur le dernier exercice du tour (0 sur les autres).
+        </Text>
+      )}
       <Choix
         libelle="Format de travail"
         vide={null}
@@ -211,10 +226,10 @@ export function DialogueLigne({
         onChange={(l) => setFormat((Object.keys(FORMATS) as Format[]).find((k) => FORMATS[k] === l) ?? 'reps')}
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {champ('series', format === 'reps' ? 'Séries' : 'Séries / tours')}
+        {champ('series', enchainement ? 'Tours' : format === 'reps' ? 'Séries' : 'Séries / tours')}
         {format === 'reps' && champ('repetitions', 'Répétitions', '8-10')}
         {format === 'temps' && champ('dureeS', 'Temps de travail (secondes)', '30')}
-        {champ('recuperationS', 'Repos entre séries (secondes)', '90')}
+        {champ('recuperationS', enchainement ? 'Repos après cet exercice (s)' : 'Repos entre séries (secondes)', enchainement ? '0' : '90')}
       </View>
       {format === 'temps' && !tempsOk && <Text style={[ts.erreur, { fontSize: 12 }]}>Renseigne un temps de travail supérieur à zéro.</Text>}
       {format === 'objectif' && (

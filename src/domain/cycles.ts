@@ -4,7 +4,7 @@ export interface VarianteCycle {
   series?: number;
   repetitions?: string;
   recuperationS?: number;
-  rir?: number | string;
+  rir?: number | string | null;
   chargeIntensite?: string;
   tempo?: string;
   consignes?: string;

@@ -50,4 +50,12 @@ export const PDF_ARTICLES: Record<string, number> = {
   'article-48-le-transverse': require('../../../assets/newsletters/pdf/48-le-transverse.pdf'),
   'article-49-le-perinee-femmes-et-hommes': require('../../../assets/newsletters/pdf/49-le-perinee-femmes-et-hommes.pdf'),
   'article-50-debuter-la-musculation': require('../../../assets/newsletters/pdf/50-debuter-la-musculation.pdf'),
+  'article-51-prepa-ski': require('../../../assets/newsletters/pdf/51-prepa-ski.pdf'),
+  'article-52-senior-equilibre-et-force': require('../../../assets/newsletters/pdf/52-senior-equilibre-et-force.pdf'),
+  'article-53-post-partum-retrouver-sa-force': require('../../../assets/newsletters/pdf/53-post-partum-retrouver-sa-force.pdf'),
+  'article-54-padel-tennis-prepa': require('../../../assets/newsletters/pdf/54-padel-tennis-prepa.pdf'),
+  'article-55-foot-rugby-prepa': require('../../../assets/newsletters/pdf/55-foot-rugby-prepa.pdf'),
+  'article-56-semi-marathon-combien-de-seances': require('../../../assets/newsletters/pdf/56-semi-marathon-combien-de-seances.pdf'),
+  'article-57-triathlon-s-et-m': require('../../../assets/newsletters/pdf/57-triathlon-s-et-m.pdf'),
+  'article-58-trail-du-court-a-l-ultra': require('../../../assets/newsletters/pdf/58-trail-du-court-a-l-ultra.pdf'),
 };

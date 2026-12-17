@@ -28,6 +28,7 @@ import { CarteBadges, CarteSerie, FeteBadges, MesBadges } from './motivation/bad
 import { TuilesDuJour } from './suivi/calories-jour';
 import { MaForce } from './suivi/ma-force';
 import { MaJournee } from './suivi/ma-journee';
+import { MesDefis } from './defis';
 import { MonCycle } from './suivi/mon-cycle';
 import { BilanSemaine } from './suivi/bilan-semaine';
 import { Mensurations } from './suivi/mensurations';
@@ -35,11 +36,15 @@ import { Objectifs } from './suivi/objectifs';
 import { Photos } from './suivi/photos';
 import { Quotidien } from './suivi/quotidien';
 import { Records } from './suivi/records';
+import { MesTestsPhysiques } from './tests-physiques/historique';
+import { MesAllures } from './tests-physiques/allures';
+import { MaPreparationHyrox } from './hyrox/preparation';
 import { Sport } from './suivi/sport';
 import { AjoutActiviteLibre } from './suivi/activite-libre';
 import { couleurs, espace, LARGEUR_CLIENT, polices, titreSection, univers, type CleUnivers } from './theme';
 import { UniversPage } from './univers';
 import { BulleAstuce } from './aide/astuce';
+import { QuestionnairesAFaire } from './questionnaires/questionnaires-client';
 
 /** « moi » n'est plus dans la barre : c'est la page Mon compte, ouverte depuis l'avatar (ou un lien qui la demande). */
 export type OngletClient = 'accueil' | 'programme' | 'suivi' | 'nutrition' | 'moi';
@@ -225,10 +230,12 @@ export function EspaceClient({
                     // puis où j'en suis, puis le reste (messages, calendrier).
                     <>
                       {!apercu && <MesRendezVous clientId={clientId} />}
+                      {!apercu && <QuestionnairesAFaire clientId={clientId} />}
                       <Text accessibilityRole="header" style={[titreSection, { marginTop: 8 }]}>
                         Où j’en suis
                       </Text>
                       <CarteSerie clientId={clientId} onOuvrir={() => ouvrir('badges')} />
+                      {!apercu && <MesDefis clientId={clientId} />}
                       <TuilesDuJour clientId={clientId} onOuvrir={() => demanderSortie(() => aller('nutrition'))} />
                       <MaJournee clientId={clientId} onNoter={() => ouvrir('quotidien')} />
                       {/* Le cycle (donnée intime) reste dans Progrès, pas sur l'écran d'ouverture (audit de Léo). */}
@@ -269,11 +276,19 @@ export function EspaceClient({
                 {rubrique === 'mesures' && (
                   <View style={{ gap: espace(6) }}>
                     <Mensurations key={clientId} clientId={clientId} />
+                    <MesTestsPhysiques key={`tests-${clientId}`} clientId={clientId} familles={['morpho']} titre="Mes tests : corps et mobilité" />
                     <Photos key={`photos-${clientId}`} clientId={clientId} proprietaire={!apercu} />
                   </View>
                 )}
                 {rubrique === 'force' && <MaForce key={clientId} clientId={clientId} />}
-                {rubrique === 'pr' && <Records key={clientId} clientId={clientId} />}
+                {rubrique === 'pr' && (
+                  <View style={{ gap: espace(6) }}>
+                    <Records key={clientId} clientId={clientId} />
+                    <MesAllures key={`allures-${clientId}`} clientId={clientId} />
+                    <MaPreparationHyrox key={`hyrox-${clientId}`} clientId={clientId} />
+                    <MesTestsPhysiques key={`tests-${clientId}`} clientId={clientId} familles={['cardio', 'puissance', 'renfo', 'force', 'equilibre', 'vitesse']} titre="Mes tests physiques" />
+                  </View>
+                )}
                 {/* En aperçu, le coach peut aussi noter une journée pour son client (pendant une séance, par exemple). */}
                 {rubrique === 'quotidien' && <Quotidien key={clientId} clientId={clientId} cibles parCoach={!!apercu} />}
                 {/* Données de santé : en aperçu, la coach ne voit que ce que la cliente partage. */}
