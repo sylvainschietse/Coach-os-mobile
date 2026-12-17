@@ -1,39 +1,56 @@
 // Rubrique « Aide » du client : les tutos vidéo (titre, deux lignes d'explication, durée), puis « Besoin d'aide ?
 // Contacte ton coach » qui ouvre la messagerie de l'appli. Ouverte par le « ? » de l'en-tête ou depuis Mon compte.
+// Côté coach : ses propres tutos (parcours « Bien démarrer » puis les autres), sans « Contacte ton coach ».
 import { router } from 'expo-router';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { tutos } from '@/data/tutos';
-import { dureeTuto, ETIQUETTE_PUBLIC, TUTOS_PAR_DEFAUT, type Tuto } from '@/domain/tutos';
+import { BIEN_DEMARRER, dureeTuto, ETIQUETTE_PUBLIC, tutosParDefaut, type RoleAide, type Tuto } from '@/domain/tutos';
+import { useBienDemarrer } from '@/lib/bien-demarrer';
+import { useSession } from '@/data/session';
 import { useCharger } from '@/lib/useCharger';
 
 import { Hero } from '../coque';
-import { MessageCircle, Play } from '../icones';
+import { Check, MessageCircle, Play } from '../icones';
 import { arrondi, couleurs, espace, polices, titreSection } from '../theme';
 
-export function AideTutos() {
+export function AideTutos({ role = 'client' }: { role?: RoleAide }) {
   // La liste livrée avec l'appli s'affiche tout de suite ; celle du serveur la remplace dès qu'elle arrive.
-  const { donnee } = useCharger(() => tutos.lister(), 'tutos');
-  const liste = donnee ?? TUTOS_PAR_DEFAUT;
+  const { donnee } = useCharger(() => tutos.lister(role), `tutos-${role}`);
+  const liste = donnee ?? tutosParDefaut(role);
+  const { profil } = useSession();
+  const parcours = useBienDemarrer(profil?.role === 'coach' ? profil.coachId : '');
+  const coach = role === 'coach';
+  const etapes = coach ? liste.filter((t) => (BIEN_DEMARRER as readonly string[]).includes(t.id)) : [];
+  const autres = coach ? liste.filter((t) => !etapes.includes(t)) : liste;
   return (
     <View style={{ gap: espace(3) }}>
-      <Hero kicker="Aide" titre="Les tutos en vidéo" sousTitre="Moins d’une minute chacun, avec les sous-titres. Touche une vidéo pour la lancer." />
-      {liste.map((t, i) => (
-        <CarteTuto key={t.id} tuto={t} numero={i + 1} />
+      <Hero
+        kicker="Aide"
+        titre="Les tutos en vidéo"
+        sousTitre={coach ? 'Une minute par geste, avec les sous-titres. Commence par « Bien démarrer », dans l’ordre.' : 'Moins d’une minute chacun, avec les sous-titres. Touche une vidéo pour la lancer.'}
+      />
+      {coach && etapes.length > 0 && <Text style={[titreSection, { marginTop: espace(1) }]}>Bien démarrer</Text>}
+      {etapes.map((t, i) => (
+        <CarteTuto key={t.id} tuto={t} numero={i + 1} role={role} fait={!!parcours?.faites.has(t.id)} />
       ))}
-      <BesoinAide />
+      {coach && autres.length > 0 && <Text style={[titreSection, { marginTop: espace(2) }]}>Par rubrique</Text>}
+      {autres.map((t, i) => (
+        <CarteTuto key={t.id} tuto={t} numero={i + 1 + (coach ? etapes.length : 0)} role={role} />
+      ))}
+      {!coach && <BesoinAide />}
     </View>
   );
 }
 
-function CarteTuto({ tuto, numero }: { tuto: Tuto; numero: number }) {
+function CarteTuto({ tuto, numero, role, fait }: { tuto: Tuto; numero: number; role: RoleAide; fait?: boolean }) {
   const image = tutos.adresse(tuto.image);
   const etiquette = ETIQUETTE_PUBLIC[tuto.pour];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Tuto ${numero} : ${tuto.titre}, ${dureeTuto(tuto.dureeSecondes)}`}
-      onPress={() => router.push({ pathname: '/client/tuto', params: { id: tuto.id } })}
+      accessibilityLabel={`Tuto ${numero} : ${tuto.titre}, ${dureeTuto(tuto.dureeSecondes)}${fait ? ', déjà vu' : ''}`}
+      onPress={() => router.push({ pathname: role === 'coach' ? '/coach/tuto' : '/client/tuto', params: { id: tuto.id } })}
       style={({ pressed }) => ({
         flexDirection: 'row',
         gap: espace(3),
@@ -61,6 +78,12 @@ function CarteTuto({ tuto, numero }: { tuto: Tuto; numero: number }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Play size={11} color={couleurs.rougeTexte} fill={couleurs.rougeTexte} />
               <Text style={{ fontFamily: polices.texteMoyen, fontSize: 12.5, color: couleurs.rougeTexte }}>{dureeTuto(tuto.dureeSecondes)}</Text>
+            </View>
+          )}
+          {fait && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              <Check size={13} color={couleurs.vert} />
+              <Text style={{ fontFamily: polices.texteMoyen, fontSize: 12.5, color: couleurs.vert }}>Vu</Text>
             </View>
           )}
           {etiquette && (

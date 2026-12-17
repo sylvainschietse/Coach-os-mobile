@@ -1,7 +1,9 @@
 // Rubrique « Aide » du client : les tutos vidéo (table « tutos », vidéos dans le compartiment public « tutos »)
 // et les bulles d'astuce, montrées une seule fois à côté d'un bouton qu'on ne voit pas toujours.
 
-export type PublicTuto = 'tous' | 'nutrition' | 'cycle';
+/** « coach » : les tutos de l'espace coach, que les clients ne voient pas (et inversement). */
+export type PublicTuto = 'tous' | 'nutrition' | 'cycle' | 'coach';
+export type RoleAide = 'client' | 'coach';
 
 export interface Tuto {
   id: string;
@@ -27,8 +29,35 @@ export const TUTOS_PAR_DEFAUT: Tuto[] = [
   { id: 'documents', ordre: 8, titre: 'Tes documents et newsletters', explication: 'Comptes rendus, bilans, newsletters et factures.', dureeSecondes: 28, video: '8-documents-et-newsletters.mp4', image: '8-documents-et-newsletters.jpg', pour: 'tous' },
 ];
 
+/**
+ * Les tutos du coach livrés avec l'appli. Les cinq premiers forment le parcours « Bien démarrer », affiché sur
+ * Aujourd'hui tant qu'il n'est pas fini ; les suivants (par branche : Agenda, Nutrition…) s'ajoutent dans la table.
+ */
+export const TUTOS_COACH_PAR_DEFAUT: Tuto[] = [
+  { id: 'coach-tour', ordre: 101, titre: 'Le tour de ton espace', explication: 'Aujourd’hui, Agenda, Clients, Programmes, Activité : à quoi sert chaque onglet.', dureeSecondes: 54, video: 'coach-1-tour-espace.mp4', image: 'coach-1-tour-espace.jpg', pour: 'coach' },
+  { id: 'coach-profil', ordre: 102, titre: 'Ton profil et tes factures', explication: 'Ta photo, ton WhatsApp, puis ton logo, ton SIRET et ton IBAN pour les factures.', dureeSecondes: 38, video: 'coach-2-profil-factures.mp4', image: 'coach-2-profil-factures.jpg', pour: 'coach' },
+  { id: 'coach-offres', ordre: 103, titre: 'Tes offres et ton paiement', explication: 'Ouvrir ton compte Stripe, créer tes offres et envoyer leur lien.', dureeSecondes: 40, video: 'coach-3-offres-paiement.mp4', image: 'coach-3-offres-paiement.jpg', pour: 'coach' },
+  { id: 'coach-prospect', ordre: 104, titre: 'Du prospect au client', explication: 'Le questionnaire, la séance Booster, puis l’accès à l’appli pour Android ou iPhone.', dureeSecondes: 54, video: 'coach-4-prospect-client.mp4', image: 'coach-4-prospect-client.jpg', pour: 'coach' },
+  { id: 'coach-programme', ordre: 105, titre: 'Donner un programme', explication: 'Choisir un programme tout prêt ou le créer pour ton client, qui le reçoit dans son appli.', dureeSecondes: 30, video: 'coach-5-programme-client.mp4', image: 'coach-5-programme-client.jpg', pour: 'coach' },
+];
+
+/** Les étapes du parcours « Bien démarrer », dans l'ordre. */
+export const BIEN_DEMARRER = ['coach-tour', 'coach-profil', 'coach-offres', 'coach-prospect', 'coach-programme'] as const;
+
+/** La liste livrée avec l'appli pour ce rôle. */
+export const tutosParDefaut = (role: RoleAide): Tuto[] => (role === 'coach' ? TUTOS_COACH_PAR_DEFAUT : TUTOS_PAR_DEFAUT);
+
+/** Chacun ne voit que ses tutos : le coach ceux marqués « coach », le client tous les autres. */
+export const pourRole = (liste: Tuto[], role: RoleAide): Tuto[] => liste.filter((t) => (t.pour === 'coach') === (role === 'coach'));
+
+/** La prochaine étape du parcours à faire, ou null quand tout est fait. */
+export function prochaineEtape(faites: ReadonlySet<string>): string | null {
+  return BIEN_DEMARRER.find((id) => !faites.has(id)) ?? null;
+}
+
 export const ETIQUETTE_PUBLIC: Record<PublicTuto, string | null> = {
   tous: null,
+  coach: null,
   nutrition: 'Option nutrition',
   cycle: 'Si tu es concernée',
 };

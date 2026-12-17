@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { adresseTuto, ASTUCES, dureeTuto, ranger, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
+import { adresseTuto, ASTUCES, BIEN_DEMARRER, dureeTuto, pourRole, prochaineEtape, ranger, TUTOS_COACH_PAR_DEFAUT, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
 
 const t = (id: string, ordre: number): Tuto => ({ id, ordre, titre: id, explication: '', dureeSecondes: 30, video: `${id}.mp4`, pour: 'tous' });
 
@@ -38,5 +38,19 @@ describe('tutos de la rubrique Aide', () => {
     expect(ranger(TUTOS_PAR_DEFAUT)).toHaveLength(8);
     const ids = new Set(TUTOS_PAR_DEFAUT.map((x) => x.id));
     for (const a of Object.values(ASTUCES)) if (a.tuto) expect(ids.has(a.tuto)).toBe(true);
+  });
+
+  it('le coach ne voit que ses tutos, le client que les siens', () => {
+    const l = [t('a', 1), { ...t('c', 101), pour: 'coach' as const }, { ...t('n', 2), pour: 'nutrition' as const }];
+    expect(pourRole(l, 'coach').map((x) => x.id)).toEqual(['c']);
+    expect(pourRole(l, 'client').map((x) => x.id)).toEqual(['a', 'n']);
+  });
+
+  it('« Bien démarrer » : 5 étapes livrées, dans l’ordre, la suivante est la première pas faite', () => {
+    expect(ranger(TUTOS_COACH_PAR_DEFAUT).map((x) => x.id)).toEqual([...BIEN_DEMARRER]);
+    expect(TUTOS_COACH_PAR_DEFAUT.every((x) => x.pour === 'coach')).toBe(true);
+    expect(prochaineEtape(new Set())).toBe('coach-tour');
+    expect(prochaineEtape(new Set(['coach-tour', 'coach-offres']))).toBe('coach-profil');
+    expect(prochaineEtape(new Set(BIEN_DEMARRER))).toBeNull();
   });
 });
