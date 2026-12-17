@@ -26,6 +26,10 @@ export const CLES_PROGRAMME = [
   'ref-nip',
   'ref-bws',
   'coaching',
+  'course-trail-1',
+  'course-trail-2',
+  'course-route-1',
+  'course-route-2',
 ] as const;
 
 export type CleProgramme = (typeof CLES_PROGRAMME)[number];
@@ -106,9 +110,20 @@ const PAR_PUBLIC: Record<Public, Partial<Record<Objectif, Cle[]>> & { defaut: Cl
   },
 };
 
+/** Programmes de course : une photo de trail pour le trail, une photo sur route pour le 5 km, le 10 km, le semi et le marathon. */
+function cleCourse(titre: string): Cle | undefined {
+  const t = sansAccents(titre);
+  const v = variante(titre.split(' · ').slice(0, 2).join(' · ')) % 2 === 0 ? 1 : 2;
+  if (/\btrail\b/.test(t)) return `course-trail-${v}` as Cle;
+  if (/\b(5|10) ?km\b|semi-?marathon|\bmarathon\b|renfo du coureur|course a pied|running/.test(t)) return `course-route-${v}` as Cle;
+  return undefined;
+}
+
 export function clePhotoProgramme(p: ProgrammeIllustre): Cle {
   const titre = p.titre.trim();
   for (const [motif, cle] of PAR_CODE) if (motif.test(titre)) return cle;
+  const course = cleCourse(titre);
+  if (course) return course;
   const texte = sansAccents([p.objectif, p.environnement, p.materiel, titre].filter(Boolean).join(' '));
   const vise = publicVise(titre);
   if (vise) {
