@@ -17,7 +17,8 @@ LAIT = {'butter', 'milkSemi', 'feta', 'parmesan', 'greekYogurtZero', 'creamFraic
 ALLERGENES = {**{k: ['Lait'] for k in LAIT}, 'egg': ['Œuf'], 'flour': ['Gluten'], 'oats': ['Gluten'], 'pastaWholeRaw': ['Gluten'], 'pastaWheatRaw': ['Gluten'],
               'bulgur': ['Gluten'], 'soySauce': ['Gluten', 'Soja'], 'tofu': ['Soja'], 'protein:tunaCan': ['Poisson'], 'protein:salmonRaw': ['Poisson'],
               'other:bouillon de legumes': ['Céleri'], 'other:bouillon de poulet': ['Céleri'], 'celery': ['Céleri'], 'sesameOil': ['Sésame'],
-              'other:graines de sesame': ['Sésame']}
+              'other:graines de sesame': ['Sésame'], 'soyYogurt': ['Soja'], 'peanutButter': ['Arachide'], 'peanut': ['Arachide'],
+              'walnut': ['Fruits à coque'], 'almondMilk': ['Fruits à coque']}
 VIANDE = {'protein:turkeyMinceRaw', 'protein:chickenRaw', 'protein:beefMinceLeanRaw', 'protein:salmonRaw', 'protein:tunaCan', 'other:bouillon de poulet'}
 ANIMAL = {**{k: 'meat' for k in VIANDE}, **{k: 'dairy' for k in LAIT}, 'egg': 'egg', 'honey': 'honey'}
 # Viandes et poissons : référence de remplacement (tofu, tempeh, légumineuses…), comme dans les 200 recettes.

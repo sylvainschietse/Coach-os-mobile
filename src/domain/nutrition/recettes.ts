@@ -301,8 +301,8 @@ export function richeEnFodmap(v: Variant) {
     r = v.ingredients.some((i) => {
       if (i.optional) return false;
       const t = normeMemo(i.label + ' ' + i.original);
-      // Laits végétaux, beurre de cacahuète, oignon nouveau (partie verte), pain au levain : repères bas en FODMAP.
-      const s = t.replace(/\b(lait|milk|yogh?urt|yaourt|creme|cream)s? (d'|de |of )?(amande|almond|avoine|oat|soja|soy|coco|coconut|riz|rice)/g, '').replace(/peanut butter|beurre de cacahuete|spring onions?|oignons? nouveaux?|sourdough|levain|green beans?|haricots? verts?|maple|erable|pommes? de terre|potato(es)?|cider vinegar|vinaigre de cidre|sans gluten|gluten[- ]free|lactose[- ]free|sans lactose|buckwheat|sarrasin|rice (noodles?|flour)|farine de riz|nouilles? de riz|coconut cream|creme de coco/g, '');
+      // Laits végétaux, beurre de cacahuète, oignon nouveau (partie verte), pain au levain, tomates cerises : repères bas en FODMAP.
+      const s = t.replace(/\b(lait|milk|yogh?urt|yaourt|creme|cream)s? (d'|de |of )?(amande|almond|avoine|oat|soja|soy|coco|coconut|riz|rice)/g, '').replace(/peanut butter|beurre de cacahuete|spring onions?|oignons? nouveaux?|sourdough|levain|green beans?|haricots? verts?|maple|erable|pommes? de terre|potato(es)?|cider vinegar|vinaigre de cidre|sans gluten|gluten[- ]free|lactose[- ]free|sans lactose|buckwheat|sarrasin|rice (noodles?|flour)|farine de riz|nouilles? de riz|coconut cream|creme de coco|cherry tomato(es)?|tomates? cerises?/g, '');
       return FODMAP.test(s) && !(/\b(milk|lait|yogh?urt|yaourt)\b/.test(s) && SANS_LACTOSE.test(t));
     });
     fodmapsDe.set(v, r);
