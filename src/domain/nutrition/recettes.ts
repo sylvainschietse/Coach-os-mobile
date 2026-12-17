@@ -71,6 +71,8 @@ export type Recipe = {
   etapes?: Etape[];
   /** Combien de jours au frigo, congélation possible, comment réchauffer. */
   conservation?: Conservation;
+  /** Recette tirée du guide Nutrition sportive végétale : sa page dans le PDF. */
+  guidePage?: number;
   photo?: { path: string; author: string; license: string; licenseUrl: string; source: string; title: string; illustrative: boolean };
   variants: Variant[];
 };

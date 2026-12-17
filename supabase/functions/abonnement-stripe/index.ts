@@ -42,7 +42,7 @@ const COACH_DIRECT = Deno.env.get('STRIPE_COACH_DIRECT') || 'db277d8d-1f4c-43b1-
 /** Compte où créer les objets Stripe : celui du coach (Connect), ou la plateforme elle-même pour le coach en direct. */
 type Compte = { stripeAccount: string } | undefined;
 const CHAMPS_OFFRE =
-  'id, coach_id, nom, accroche, prix, periodicite, acces_appli, nutrition, messagerie, videos_mois, seances, essai_jours, active, stripe_produit, stripe_prix, stripe_prix_cle';
+  'id, coach_id, nom, accroche, prix, periodicite, acces_appli, nutrition, messagerie, videos_mois, seances, essai_jours, guide_vegetal, active, stripe_produit, stripe_prix, stripe_prix_cle';
 
 class Refus extends Error {
   constructor(
@@ -166,6 +166,7 @@ Deno.serve(async (req) => {
           videosMois: o.videos_mois,
           seances: o.seances,
           essaiJours: o.essai_jours,
+          guide: !!o.guide_vegetal,
         },
         coach: {
           nom: coach.nom,

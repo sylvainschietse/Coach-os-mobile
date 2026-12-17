@@ -35,6 +35,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 import { NutritionDuClient } from '../alimentation/nutrition-coach';
 import { BoutonContour, SousNav, type OngletDef } from '../coque';
 import { AbonnementClient } from '../abonnement';
+import { CarteGuideVegetal } from '../nutrition/guide-vegetal';
 import { FacturesClient } from '../factures';
 import { ProgrammeClient } from '../fiche-client';
 import { SuiviCoach } from '../suivi/suivi-coach';
@@ -358,6 +359,9 @@ function Editeur({
       {volet === 'paiements' && contact?.clientId && (
         <View>
           <AbonnementClient clientId={contact.clientId} prenom={contact.prenom} onChange={() => setVersionAbo((v) => v + 1)} />
+          <View style={{ marginTop: espace(4) }}>
+            <CarteGuideVegetal clientId={contact.clientId} coach prenom={contact.prenom} />
+          </View>
           <View style={{ marginTop: espace(4) }}>
             <FacturesClient
               clientId={contact.clientId}

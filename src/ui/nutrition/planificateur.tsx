@@ -1071,7 +1071,11 @@ export function Planificateur({
             {selected.source ? (
               <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
             ) : (
-              <Text style={doux}>Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.</Text>
+              <Text style={doux}>
+                {selected.guidePage
+                  ? `Recette du guide Nutrition sportive végétale (page ${selected.guidePage}) : calories et macros du guide.`
+                  : 'Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.'}
+              </Text>
             )}
           </View>
           <Text style={doux}>

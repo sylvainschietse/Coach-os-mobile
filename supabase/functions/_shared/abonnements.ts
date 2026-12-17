@@ -14,6 +14,8 @@ export interface LigneOffre {
   videos_mois: number;
   seances: number;
   essai_jours: number;
+  /** L'offre comprend le guide Nutrition sportive végétale (PDF). */
+  guide_vegetal?: boolean | null;
   active: boolean;
   stripe_produit: string | null;
   stripe_prix: string | null;
