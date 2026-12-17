@@ -210,3 +210,46 @@ export function messageParticipant(r: Rang | undefined, total: number, e: EtatDe
   if (r.rang === 1) return 'Tu es en tête, garde le rythme !';
   return `Tu es ${ordinal(r.rang)} sur ${total} : chaque jour compte.`;
 }
+
+// ---------- Choisir les participants vite ----------
+
+/** Un groupe de clients à cocher d'un coup : enregistré par le coach, ou les participants d'un défi passé. */
+export interface GroupeParticipants {
+  id: string;
+  nom: string;
+  membres: string[];
+}
+
+/** Tous les membres du groupe (encore clients) sont-ils déjà cochés ? */
+export function groupeCoche(selection: string[], membres: string[], clients: string[]): boolean {
+  const presents = membres.filter((m) => clients.includes(m));
+  return presents.length > 0 && presents.every((m) => selection.includes(m));
+}
+
+/**
+ * Toucher un groupe ajoute ses membres à la sélection ; s'ils y sont déjà tous, il les retire.
+ * Les anciens clients du groupe (partis depuis) sont ignorés. L'ordre de la liste des clients est gardé.
+ */
+export function basculerGroupe(selection: string[], membres: string[], clients: string[]): string[] {
+  const presents = membres.filter((m) => clients.includes(m));
+  const garde = groupeCoche(selection, presents, clients) ? selection.filter((s) => !presents.includes(s)) : [...new Set([...selection, ...presents])];
+  return clients.filter((c) => garde.includes(c));
+}
+
+/** Les défis passés deviennent des groupes « Comme … » (les plus récents d'abord, sans doublon de liste). */
+export function groupesDesDefis(liste: { id: string; titre: string; fin: string; participants: string[] }[], max = 4): GroupeParticipants[] {
+  const vus = new Set<string>();
+  const res: GroupeParticipants[] = [];
+  for (const d of [...liste].sort((a, b) => b.fin.localeCompare(a.fin))) {
+    const cle = [...d.participants].sort().join(',');
+    if (!d.participants.length || vus.has(cle)) continue;
+    vus.add(cle);
+    res.push({
+      id: `defi:${d.id}`,
+      nom: `Comme « ${d.titre} »`,
+      membres: d.participants,
+    });
+    if (res.length >= max) break;
+  }
+  return res;
+}
