@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, Platform, Pressable, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { envoyerEnAttente } from '@/data/file-envoi';
 import { SessionProvider, useSession } from '@/data/session';
@@ -154,9 +155,12 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <Navigation />
-    </SessionProvider>
+    // Le glisser-déposer de l'agenda du client a besoin de cette racine.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SessionProvider>
+        <StatusBar style="light" />
+        <Navigation />
+      </SessionProvider>
+    </GestureHandlerRootView>
   );
 }

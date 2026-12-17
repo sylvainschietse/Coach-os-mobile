@@ -55,6 +55,8 @@ export function semainesDuCycle(p: {
       .map((r) => ({ statut: 'faite' as const, titre: titreClient(r.seanceTitre || 'Séance'), date: jourParis(r.fin || r.debut), realisationId: r.id }));
     for (const c of p.planifications) {
       if (!dans(c.date) || c.statut === 'Annulée' || utilises.has(c.id) || (c.realisationId && p.realisations.some((r) => r.id === c.realisationId))) continue;
+      // Activité hors programme passée : si elle a été faite, elle arrive par la montre ou la saisie (« libres ») ; pas de « manquée ».
+      if (c.sport && c.date < jour) continue;
       if (c.statut === 'Réalisée') pastilles.push({ statut: 'faite', titre: titreClient(c.seanceTitre), date: c.date, realisationId: c.realisationId });
       else pastilles.push({ statut: c.date < jour ? 'manquee' : 'prevue', titre: titreClient(c.seanceTitre), date: c.date });
     }
