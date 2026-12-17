@@ -19,6 +19,47 @@ export interface ModeleResume {
   statut?: string;
   nbSeances: number;
   seanceSeule: boolean;
+  /** Visible des autres coachs. */
+  partage?: boolean;
+  /** Copie reçue d'un autre coach : son nom. */
+  copieAuteur?: string;
+}
+
+/** Un programme qu'un autre coach partage : lisible, copiable, jamais modifiable. */
+export interface ProgrammePartage {
+  id: string;
+  titre: string;
+  niveau?: string;
+  objectif?: string;
+  seancesParSemaine?: number;
+  dureeSemaines?: number;
+  environnement?: string;
+  seanceSeule: boolean;
+  nbSeances: number;
+  auteur: string;
+  /** Une copie est déjà dans ma bibliothèque. */
+  dejaCopie: boolean;
+}
+
+/** Aperçu en lecture seule d'un programme partagé : ses séances et leurs exercices. */
+export interface ApercuPartage {
+  id: string;
+  titre: string;
+  niveau?: string;
+  objectif?: string;
+  seancesParSemaine?: number;
+  dureeSemaines?: number;
+  environnement?: string;
+  materiel?: string;
+  consignes?: string;
+  auteur: string;
+  seances: {
+    id: string;
+    titre: string;
+    dominante?: string;
+    dureeMin?: number;
+    exercices: { nom: string; series: number; repetitions?: string; dureeS?: number; bloc?: string }[];
+  }[];
 }
 
 /** Une ligne « J1 · séance » du détail d'un programme. */
@@ -191,6 +232,8 @@ export function bibliotheque(e: Etat, coachId: string): ModeleResume[] {
       statut: p.statut,
       nbSeances: visibles(e, p.id).length,
       seanceSeule: !!p.seanceSeule,
+      partage: !!p.partage,
+      copieAuteur: p.copieAuteur,
     }))
     .sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
 }

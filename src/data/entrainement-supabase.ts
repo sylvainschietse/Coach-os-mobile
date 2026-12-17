@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { VarianteCycle } from '@/domain/cycles';
-import type { CycleClient, EnTeteProgramme, ModeLien, Planification, RealisationLue, SeanceStockee, Suivi } from '@/domain/entrainement-etat';
+import type { ApercuPartage, CycleClient, EnTeteProgramme, ModeLien, Planification, ProgrammePartage, RealisationLue, SeanceStockee, Suivi } from '@/domain/entrainement-etat';
 import { espaceClient, type Etat } from '@/domain/entrainement-etat';
 import { lireElastique } from '@/domain/elastiques';
 import { lireGroupe } from '@/domain/groupes';
@@ -12,6 +12,14 @@ import { detailsBlocJson, lireDetailsBloc, type DetailsBlocBase } from './detail
 import type { Entrainement } from './entrainement';
 
 /** La mise à jour SQL de la séance en direct n'est pas encore passée sur le serveur. */
+/** La mise à jour SQL de la bibliothèque partagée n'est pas encore passée sur le serveur. */
+export const PARTAGE_PAS_ACTIVE = 'Le partage entre coachs n’est pas encore activé sur le serveur : colle d’abord la mise à jour SQL dans Supabase.';
+const echecPartage = (r: { error: { message: string } | null }) => {
+  if (r.error && /partage|copie_partagee|bibliotheque_partagee|programme_partage|copier_programme_partage|partager_tous|schema cache/i.test(r.error.message))
+    throw new Error(PARTAGE_PAS_ACTIVE);
+  echec(r);
+};
+
 export const DIRECT_PAS_ACTIVE = 'La séance en direct n’est pas encore activée sur le serveur : colle d’abord la mise à jour SQL dans Supabase.';
 
 const sansNull = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
@@ -151,6 +159,9 @@ type ProgrammeBase = {
   cycle_applique: number | null;
   seance_seule: boolean;
   supprime_le: string | null;
+  /** Absents tant que la base n'a pas la mise à jour du partage. */
+  partage?: boolean;
+  copie_auteur?: string | null;
 };
 
 const versProgramme = (p: ProgrammeBase): EnTeteProgramme & { coachId: string; supprimeLe?: string } => ({
@@ -175,6 +186,8 @@ const versProgramme = (p: ProgrammeBase): EnTeteProgramme & { coachId: string; s
   cycleApplique: sansNull(p.cycle_applique),
   seanceSeule: p.seance_seule,
   supprimeLe: sansNull(p.supprime_le),
+  partage: !!p.partage,
+  copieAuteur: sansNull(p.copie_auteur),
 });
 
 /** Ce qu'attend enregistrer_seance : la séance avec l'id des exercices seulement. */
@@ -337,6 +350,8 @@ export function creerEntrainementSupabase(db: SupabaseClient): Entrainement {
         statut: sansNull(p.statut),
         nbSeances: nb.get(p.id) ?? 0,
         seanceSeule: p.seance_seule,
+        partage: !!p.partage,
+        copieAuteur: sansNull(p.copie_auteur),
       }));
     },
 
@@ -393,6 +408,62 @@ export function creerEntrainementSupabase(db: SupabaseClient): Entrainement {
         programme: { id: p?.id ?? '', titre: p?.titre ?? 'Séance', clientId: p?.clientId, seanceSeule: !!p?.seanceSeule },
         retraits: s.retraits ?? [],
       };
+    },
+
+    async partagerProgramme(id, partage) {
+      echecPartage(await db.from('programmes').update({ partage }).eq('id', id));
+    },
+
+    async partagerTout(_coachId, partage) {
+      const r = await db.rpc('partager_tous_mes_programmes', { partager: partage });
+      echecPartage(r);
+      return Number(r.data ?? 0);
+    },
+
+    async bibliothequePartagee() {
+      const r = await db.rpc('bibliotheque_partagee');
+      echecPartage(r);
+      type L = {
+        id: string;
+        titre: string;
+        niveau: string | null;
+        objectif: string | null;
+        seances_par_semaine: number | null;
+        duree_semaines: number | null;
+        environnement: string | null;
+        seance_seule: boolean;
+        nb_seances: number;
+        auteur: string;
+        deja_copie: boolean;
+      };
+      return ((r.data ?? []) as L[]).map(
+        (p): ProgrammePartage => ({
+          id: p.id,
+          titre: p.titre,
+          niveau: sansNull(p.niveau),
+          objectif: sansNull(p.objectif),
+          seancesParSemaine: sansNull(p.seances_par_semaine),
+          dureeSemaines: sansNull(p.duree_semaines),
+          environnement: sansNull(p.environnement),
+          seanceSeule: p.seance_seule,
+          nbSeances: p.nb_seances,
+          auteur: p.auteur,
+          dejaCopie: p.deja_copie,
+        }),
+      );
+    },
+
+    async apercuPartage(id) {
+      const r = await db.rpc('programme_partage', { pid: id });
+      echecPartage(r);
+      // Les champs vides arrivent à null : on les enlève pour suivre les types de l'appli.
+      return JSON.parse(JSON.stringify(r.data), (_k, v) => (v === null ? undefined : v)) as ApercuPartage;
+    },
+
+    async copierProgrammePartage(_coachId, id) {
+      const r = await db.rpc('copier_programme_partage', { pid: id });
+      echecPartage(r);
+      return String(r.data);
     },
 
     async enregistrerProgramme(_coachId, p, seances = []) {

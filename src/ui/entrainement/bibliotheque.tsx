@@ -1,6 +1,6 @@
 // AirtableLibrary.tsx d'origine (C09) : « Mes programmes et séances », recherche, collection, niveau, objectif,
 // séances par semaine, cartes à badges, sélection pour supprimer (50 au plus) et corbeille.
-import { ChevronRight, MoreHorizontal, SlidersHorizontal } from '@/ui/icones';
+import { ChevronRight, MoreHorizontal, Share2, SlidersHorizontal } from '@/ui/icones';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -13,7 +13,7 @@ import { useCharger } from '@/lib/useCharger';
 import { TitreDisplay } from '../coque';
 import { Choix, Recherche } from '../crm/dossier';
 import { couleurs, polices } from '../theme';
-import { Action, CaseSelection, Ligne, PhotoProgramme, Puce, ts } from './commun';
+import { Action, CaseSelection, Confirmation, Ligne, PhotoProgramme, Puce, ts } from './commun';
 import { Corbeille, SuppressionEntrainement } from './corbeille';
 import { CreationEntrainement } from './creation';
 import { SeancesLibresClients } from './seances-libres';
@@ -64,6 +64,9 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
   );
   const deuxColonnes = width >= 768;
   const actifs = [collection, niveau, objectif, frequence].filter(Boolean).length;
+  const [toutPartager, setToutPartager] = useState<boolean>();
+  const partageables = (donnee ?? []).filter((p) => !p.copieAuteur);
+  const nbPartages = partageables.filter((p) => p.partage).length;
 
   return (
     <View>
@@ -111,6 +114,41 @@ export function Bibliotheque({ coachId, onOuvrir }: { coachId: string; onOuvrir:
             />
           </>
         </Ligne>
+      )}
+      {donnee && partageables.length > 0 && (
+        <View style={[ts.carte, { marginTop: 12, gap: 8, padding: 14 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Share2 size={16} color={couleurs.texte} />
+            <Text style={[ts.titreChamp, { flex: 1 }]}>Partage avec les autres coachs</Text>
+          </View>
+          <Text style={ts.doux}>
+            {nbPartages === 0
+              ? 'Tous tes programmes sont privés : toi seul les vois.'
+              : `${nbPartages} programme${nbPartages > 1 ? 's' : ''} sur ${partageables.length} visible${nbPartages > 1 ? 's' : ''} des autres coachs, en lecture seule. Ils peuvent en copier un chez eux ; ton original ne change jamais.`}{' '}
+            Tu choisis aussi programme par programme, depuis sa fiche.
+          </Text>
+          <Ligne style={{ gap: 8 }}>
+            <Action petit variante="contour" libelle="Tout partager" desactive={nbPartages === partageables.length} onPress={() => setToutPartager(true)} />
+            <Action petit variante="contour" libelle="Tout garder pour moi" desactive={nbPartages === 0} onPress={() => setToutPartager(false)} />
+          </Ligne>
+        </View>
+      )}
+      {toutPartager !== undefined && (
+        <Confirmation
+          titre={toutPartager ? 'Partager tous tes programmes ?' : 'Garder tous tes programmes pour toi ?'}
+          texte={
+            toutPartager
+              ? 'Les autres coachs de l’appli pourront les consulter et en copier un chez eux. Tes originaux restent à toi : personne d’autre ne peut les modifier. Les programmes de tes clients ne sont jamais partagés.'
+              : 'Plus aucun de tes programmes ne sera visible des autres coachs. Les copies qu’ils ont déjà faites restent chez eux.'
+          }
+          action={toutPartager ? 'Tout partager' : 'Tout garder pour moi'}
+          onFermer={() => setToutPartager(undefined)}
+          onConfirmer={async () => {
+            const n = await entrainement.partagerTout(coachId, toutPartager);
+            setMessage(toutPartager ? `${n} programme(s) partagé(s) avec les autres coachs.` : `${n} programme(s) repassé(s) en privé.`);
+            recharger();
+          }}
+        />
       )}
       {message ? (
         <Text {...roleWeb('status')} style={[ts.doux, { color: couleurs.vert, marginTop: 8 }]}>
@@ -238,6 +276,8 @@ function CarteModele({
           {!!p.seancesParSemaine && <Puce libelle={`${p.seancesParSemaine}×/sem.`} />}
           {!!p.dureeSemaines && <Puce libelle={`${p.dureeSemaines} sem.`} />}
           {p.environnement && <Puce libelle={p.environnement} />}
+          {p.partage && <Puce libelle="Partagé avec les coachs" variante="primaire" />}
+          {p.copieAuteur && <Puce libelle={`D’après ${p.copieAuteur}`} variante="secondaire" />}
         </Ligne>
         {source && <Text style={[ts.doux, { marginTop: 8 }]}>{source.author} · Adaptation CoachGo</Text>}
         {codeModele(p.titre) && <Text style={[ts.doux, { marginTop: 4, fontSize: 12 }]}>Réf. {codeModele(p.titre)}</Text>}

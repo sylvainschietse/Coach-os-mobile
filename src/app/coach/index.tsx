@@ -81,6 +81,7 @@ import { BilansCoach } from '@/ui/suivi/bilans-coach';
 import { EspaceClient } from '@/ui/espace-client';
 import { SeancesRealisees } from '@/ui/entrainement/bilan';
 import { Bibliotheque } from '@/ui/entrainement/bibliotheque';
+import { BibliothequeCoachs } from '@/ui/entrainement/bibliotheque-coachs';
 import { Action } from '@/ui/entrainement/commun';
 import { CyclesClients } from '@/ui/entrainement/cycles';
 import { EntrainementClient } from '@/ui/entrainement/suivi-client';
@@ -113,9 +114,10 @@ const SUIVI_CLIENTS: { cle: Onglet; libelle: string }[] = [
   { cle: 'defis', libelle: 'Défis' },
 ];
 /** Programmes : la bibliothèque d'entraînement et celle des recettes, deux parties d'un même onglet. */
-type Partie = 'entrainement' | 'recettes';
+type Partie = 'entrainement' | 'coachs' | 'recettes';
 const PARTIES: OngletDef<Partie>[] = [
   { cle: 'entrainement', libelle: 'Entraînement' },
+  { cle: 'coachs', libelle: 'Programmes des coachs' },
   { cle: 'recettes', libelle: 'Recettes' },
 ];
 /** Mon profil s'ouvre par le bouton de l'en-tête : aucun onglet n'est alors surligné. L'ancien onglet Nutrition mène aux recettes. */
@@ -197,7 +199,7 @@ export default function EspaceCoach() {
             : ongletDemande;
   // Mon profil : la liste de ses rubriques, ou la rubrique ouverte.
   const section: SectionProfil | undefined = SECTIONS_PROFIL.find((x) => x.cle === params.section)?.cle ?? SECTION_DE_LA_RUBRIQUE[rubriqueDemandee];
-  const partie: Partie = onglet === 'nutrition' || params.partie === 'recettes' ? 'recettes' : 'entrainement';
+  const partie: Partie = onglet === 'nutrition' || params.partie === 'recettes' ? 'recettes' : params.partie === 'coachs' ? 'coachs' : 'entrainement';
   const rubrique = RUBRIQUE_DE_L_ONGLET[onglet] ?? rubriqueDemandee;
   const coachId = profil?.role === 'coach' ? profil.coachId : '';
   const clients = useCharger(() => depot.clientsDuCoach(coachId), `clients-${coachId}`);
@@ -353,8 +355,14 @@ export default function EspaceCoach() {
               />
             ) : (
               <View style={{ gap: espace(4) }}>
-                <SousNav nom="Bibliothèque" onglets={PARTIES} valeur={partie} onChange={(p) => router.setParams({ onglet: 'airtable', partie: p === 'recettes' ? 'recettes' : undefined })} />
-                {partie === 'entrainement' ? <Bibliotheque coachId={coachId} onOuvrir={(id) => router.setParams({ programme: id })} /> : <RecettesCoach coachId={coachId} />}
+                <SousNav nom="Bibliothèque" onglets={PARTIES} valeur={partie} onChange={(p) => router.setParams({ onglet: 'airtable', partie: p === 'entrainement' ? undefined : p })} />
+                {partie === 'entrainement' ? (
+                  <Bibliotheque coachId={coachId} onOuvrir={(id) => router.setParams({ programme: id })} />
+                ) : partie === 'coachs' ? (
+                  <BibliothequeCoachs coachId={coachId} onOuvrirCopie={(id) => router.setParams({ partie: undefined, programme: id })} />
+                ) : (
+                  <RecettesCoach coachId={coachId} />
+                )}
               </View>
             ))}
           {onglet === 'suivis' &&

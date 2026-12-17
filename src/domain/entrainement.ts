@@ -350,6 +350,9 @@ export function copierProgramme(
         priorites: modele.priorites,
         dureeCibleMin: modele.dureeCibleMin,
         version: 'coachos-free',
+        // L'origine suit la duplication : une copie reçue d'un autre coach reste privée, même dupliquée.
+        modeleOrigineId: modele.id,
+        copieAuteur: modele.copieAuteur,
         cycleApplique: aDesCyclesProgramme(seances) ? cycle : undefined,
         seances: [],
       };
