@@ -4,7 +4,7 @@ import type { Bloc, Exercice, LignePrescription, Programme, Seance, SeanceModele
 
 type NouvelId = () => string;
 
-const sansAccents = (t: string) =>
+export const sansAccents = (t: string) =>
   t
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

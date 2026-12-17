@@ -18,6 +18,7 @@ import { indicateursDuClient, type Indicateur } from '@/domain/quotidien';
 import { foodTotal, NOTE_PHOTO } from '@/domain/nutrition/personnel';
 import { CHAMPS_MENSURATIONS, formaterNombre, type ChampMensuration } from '@/domain/suivi';
 import { compterSeances, courbesExercices, derniereSeanceFaite } from '@/domain/suivi-entrainement';
+import { suggestionsExercices } from '@/domain/recherche-exercices';
 import { chargeEtReps, exercicesDeLaPeriode, forceSurPeriode, meilleurRm, serieForce } from '@/domain/force';
 import {
   dateCourte,
@@ -42,6 +43,7 @@ import { useCharger } from '@/lib/useCharger';
 import { DetailSeanceModale, type SeanceOuverte } from '../entrainement/suivi-client';
 import { Courbe } from './courbe';
 import { MaForce } from './ma-force';
+import { useConsultations } from './selecteur-exercice';
 import { UniversPage } from '../univers';
 import { Modale } from '../crm/dossier';
 import { CycleCoach } from './mon-cycle';
@@ -358,7 +360,9 @@ function BlocForce({ d, f, clientId, prenom }: { d: Donnees; f: Fenetre; clientI
   // Tous les exercices et leurs courbes, comme le client les voit dans Progrès › Ma force.
   const [complet, setComplet] = useState(false);
   // Même lecture que Progrès › Ma force côté client (domain/force).
-  const series = exercicesDeLaPeriode(d.courbes.map(serieForce), f.debut, f.fin);
+  const { consultations, noter } = useConsultations(`coach-${clientId}`);
+  // Les exercices que le coach regarde le plus souvent pour ce client passent en premier dans les puces.
+  const series = suggestionsExercices(exercicesDeLaPeriode(d.courbes.map(serieForce), f.debut, f.fin), consultations ?? {}, Infinity);
   const serie = series.find((c) => c.exerciceId === choix) ?? series[0];
   if (!serie) return <Bloc domaine="force" titre="Force">{<Vide>Pas encore de séance avec des charges ou des répétitions notées.</Vide>}</Bloc>;
   const unite = serie.unite;
@@ -387,7 +391,10 @@ function BlocForce({ d, f, clientId, prenom }: { d: Donnees; f: Fenetre; clientI
               key={c.exerciceId}
               accessibilityRole="button"
               {...etatA11y({ selected: c.exerciceId === serie.exerciceId })}
-              onPress={() => setChoix(c.exerciceId)}
+              onPress={() => {
+                setChoix(c.exerciceId);
+                noter(c.exerciceId);
+              }}
               style={[styles.choixPuce, c.exerciceId === serie.exerciceId && styles.choixActif]}
             >
               <Text style={[styles.choixTexte, c.exerciceId === serie.exerciceId && { color: TEINTES.force }]} numberOfLines={1}>

@@ -3,7 +3,7 @@
 // et les évolutions par exercice et par semaine.
 import { ArrowDown, ArrowRight, ArrowUp, Video } from '@/ui/icones';
 import { useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { entrainement } from '@/data/entrainement';
 import { estLibre, SOURCES, titreActivite, type Activite } from '@/domain/activites';
@@ -11,6 +11,7 @@ import { ecouterVideos, videos } from '@/data/videos-mouvement';
 import { ajouterJours, aujourdhuiParis, avancementCycle, jourParis, titreClient } from '@/domain/entrainement';
 import type { CycleClient, RealisationLue } from '@/domain/entrainement-etat';
 import { ecrireDuree } from '@/domain/seance-direct';
+import { parFrequence, suggestionsExercices } from '@/domain/recherche-exercices';
 import { formaterNombre } from '@/domain/suivi';
 import { expiree, type VideoMouvement } from '@/domain/videos-mouvement';
 import {
@@ -34,6 +35,7 @@ import { DetailActiviteLibre, resumeActivite } from '../suivi/activite-libre';
 import { CommentaireCoach, commenteeActivite, commenteeRealisation, infosActivite, infosRealisation } from './commentaire-seance';
 import { ActivitesHorsProgramme, useActivitesClient } from '../suivi/activites-hors-programme';
 import { Courbe } from '../suivi/courbe';
+import { SelecteurExercice, useConsultations } from '../suivi/selecteur-exercice';
 import { couleurs, polices } from '../theme';
 import { ChoixProgrammeClient } from './choix-programme-client';
 import { Action, Ligne, TexteLong, jourCourt, ts } from './commun';
@@ -169,7 +171,7 @@ export function EntrainementClient({
             libres={libres.donnee ?? []}
           />
           <ActivitesHorsProgramme liste={libres.donnee} proprietaire={false} />
-          <Evolutions courbes={vue.courbes} />
+          <Evolutions courbes={vue.courbes} clientId={clientId} />
           <ParSemaine bilan={vue.bilan} semaines={vue.semaines} />
         </>
       )}
@@ -457,10 +459,15 @@ function Tendance({ e, avant }: { e: 'hausse' | 'baisse' | 'egal'; avant?: strin
   );
 }
 
-function Evolutions({ courbes }: { courbes: ReturnType<typeof courbesExercices> }) {
+function Evolutions({ courbes: brutes, clientId }: { courbes: ReturnType<typeof courbesExercices>; clientId: string }) {
+  // Au début (rien encore regardé), les exercices les plus faits sont proposés en premier.
+  const courbes = useMemo(() => parFrequence(brutes), [brutes]);
   const [exo, setExo] = useState<string>();
   const [mesure, setMesure] = useState<(typeof MESURES)[number]['cle']>();
-  const c = courbes.find((x) => x.exerciceId === exo) ?? courbes[0];
+  const { consultations, noter } = useConsultations(`coach-${clientId}`);
+  // Sans choix, on ouvre sur l'exercice le plus regardé (ou le plus fait, au début).
+  const premier = suggestionsExercices(courbes, consultations ?? {}, 1)[0];
+  const c = courbes.find((x) => x.exerciceId === (exo ?? premier?.exerciceId)) ?? courbes[0];
   const possibles = c ? MESURES.filter((m) => c.points.filter((p) => p[m.cle] !== undefined).length > 0) : [];
   const m = possibles.find((x) => x.cle === mesure) ?? possibles[0];
   const points = c && m ? c.points.filter((p) => p[m.cle] !== undefined).map((p) => ({ date: p.date, valeur: p[m.cle]! })) : [];
@@ -471,12 +478,16 @@ function Evolutions({ courbes }: { courbes: ReturnType<typeof courbesExercices> 
         <Text style={ts.doux}>Les courbes apparaissent après les premières séances.</Text>
       ) : (
         <>
-          {/* Une seule ligne qui défile : la liste des exercices ne repousse pas la courbe hors de l'écran. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {courbes.map((x) => (
-              <Puce key={x.exerciceId} libelle={x.nom} actif={x.exerciceId === c.exerciceId} onPress={() => setExo(x.exerciceId)} />
-            ))}
-          </ScrollView>
+          {/* Une recherche et les exercices les plus regardés : plus besoin de faire défiler la liste un par un. */}
+          <SelecteurExercice
+            exercices={courbes}
+            actif={c.exerciceId}
+            consultations={consultations ?? {}}
+            onChoisir={(id) => {
+              setExo(id);
+              noter(id);
+            }}
+          />
           <Ligne>
             {possibles.map((x) => (
               <Action key={x.cle} petit variante={x.cle === m?.cle ? 'plein' : 'contour'} libelle={x.libelle} onPress={() => setMesure(x.cle)} />
