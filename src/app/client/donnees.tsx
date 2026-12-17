@@ -1,5 +1,6 @@
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { Alert, Platform } from 'react-native';
 
 import { supprimerMonCompte } from '@/data/acces-client';
 import { consentements } from '@/data/consentement';
@@ -52,11 +53,27 @@ export default function MesDonnees() {
   );
 }
 
-/** Deux temps : le bouton ouvre la confirmation, qui dit ce qui part et ce qui reste chez le coach. */
+/**
+ * Trois temps : le bouton ouvre l'explication, puis « Supprimer définitivement » demande encore une confirmation
+ * dans une fenêtre du système. Les deux boutons tombant au même endroit, un double appui effaçait le compte.
+ */
 function SupprimerCompte({ onSupprime }: { onSupprime: () => void }) {
   const [confirmer, setConfirmer] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string>();
+
+  function demanderConfirmation() {
+    const question = 'Supprimer ton compte ?';
+    const detail = 'Tout ton suivi sera effacé définitivement. Cette action ne peut pas être annulée.';
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(`${question}\n\n${detail}`)) supprimer();
+      return;
+    }
+    Alert.alert(question, detail, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Supprimer', style: 'destructive', onPress: supprimer },
+    ]);
+  }
 
   async function supprimer() {
     setEnvoi(true);
@@ -82,7 +99,7 @@ function SupprimerCompte({ onSupprime }: { onSupprime: () => void }) {
             définitivement. Ton coach garde seulement tes coordonnées et ses documents (contrats, factures).
           </Texte>
           {erreur && <Erreur message={erreur} />}
-          <Bouton libelle="Supprimer définitivement" onPress={supprimer} chargement={envoi} />
+          <Bouton libelle="Supprimer définitivement" onPress={demanderConfirmation} chargement={envoi} />
           <Bouton variante="discret" libelle="Annuler" onPress={() => setConfirmer(false)} desactive={envoi} />
         </>
       )}
