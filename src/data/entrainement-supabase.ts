@@ -272,8 +272,9 @@ const versRealisation = (r: RealisationBase): RealisationLue => {
 type PlanBase = {
   id: string;
   client_id: string;
-  cycle_id: string;
-  seance_id: string;
+  cycle_id: string | null;
+  seance_id: string | null;
+  sport?: Planification['sport'] | null;
   seance_titre: string;
   date: string;
   heure: string | null;
@@ -285,8 +286,9 @@ type PlanBase = {
 const versPlan = (p: PlanBase): Planification => ({
   id: p.id,
   clientId: p.client_id,
-  cycleId: p.cycle_id,
-  seanceId: p.seance_id,
+  cycleId: p.cycle_id ?? '',
+  seanceId: p.seance_id ?? '',
+  sport: sansNull(p.sport),
   seanceTitre: p.seance_titre,
   date: p.date,
   heure: sansNull(p.heure),
@@ -553,6 +555,20 @@ export function creerEntrainementSupabase(db: SupabaseClient): Entrainement {
 
     async calendrier(clientId, cycleId) {
       return (verifier(await db.from('planifications').select('*').eq('client_id', clientId).eq('cycle_id', cycleId).order('date')) as PlanBase[]).map(versPlan);
+    },
+
+    async agenda(clientId, du, au) {
+      return (verifier(await db.from('planifications').select('*').eq('client_id', clientId).gte('date', du).lte('date', au).order('date')) as PlanBase[]).map(versPlan);
+    },
+
+    async planifierActivite(_clientId, d) {
+      echec(await db.rpc('planifier_activite', { p: { ...d, heure: d.heure ?? '' } }));
+    },
+
+    async creneauxAVenir(clientId, depuis) {
+      return (
+        verifier(await db.from('planifications').select('*').eq('client_id', clientId).eq('statut', 'Prévue').gte('date', depuis).order('date').limit(60)) as PlanBase[]
+      ).map(versPlan);
     },
 
     async planifier(_clientId, d) {

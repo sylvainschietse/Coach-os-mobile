@@ -11,9 +11,10 @@ import { depot } from '@/data';
 import { agenda } from '@/data/agenda';
 import { reglerAlerte } from '@/data/alertes';
 import { alimentation } from '@/data/alimentation';
+import { entrainement } from '@/data/entrainement';
 import { nutrition } from '@/data/nutrition';
 import { suiviHebdo } from '@/data/suivi-hebdo';
-import { aujourdhuiParis } from '@/domain/entrainement';
+import { aujourdhuiParis, titreClient } from '@/domain/entrainement';
 import type { Entry } from '@/domain/nutrition/personnel';
 import {
   heureValide,
@@ -30,6 +31,7 @@ import {
 } from '@/domain/rappels';
 import { lundiCourant } from '@/domain/suivi-hebdo';
 import type { MomentRepas } from '@/domain/types';
+import { ecouterAgendaChange } from '@/lib/agenda-change';
 import { enregistrerPreferences, inscrireMessages, lirePreferences, programmerRappels } from '@/lib/rappels';
 import { useCharger } from '@/lib/useCharger';
 
@@ -51,17 +53,19 @@ const MOMENT_DU_REPAS: Record<Entry['meal'], MomentRepas> = {
 async function contexte(clientId: string, prenom: string) {
   const prefs = await lirePreferences(clientId);
   const aujourdhui = aujourdhuiParis();
-  const [seances, rdv, repas, bilans, journal] = await Promise.all([
+  const [seances, rdv, repas, bilans, journal, creneaux] = await Promise.all([
     depot.seancesDuClient(clientId).catch(() => []),
     agenda.mesRendezVous(clientId).catch(() => []),
     alimentation.repas(clientId, aujourdhui).catch(() => []),
     suiviHebdo.bilansClient(clientId).catch(() => []),
     nutrition.personnel(clientId, 'diary', aujourdhui).catch(() => null),
+    entrainement.creneauxAVenir(clientId, aujourdhui).catch(() => []),
   ]);
   const ctx: ContexteRappels = {
     maintenant: new Date(),
     prenom,
     seances,
+    creneaux: creneaux.map((p) => ({ id: p.id, seanceId: p.seanceId, titre: titreClient(p.seanceTitre), date: p.date, heure: p.heure })),
     rendezVous: rdv,
     // L'ancien journal des repas et le journal alimentaire de Nutrition › Aujourd'hui : un repas noté dans l'un ou l'autre ne se rappelle plus.
     repasDuJour: [...repas.filter((r) => r.date === aujourdhui).map((r) => r.moment), ...(journal?.entries ?? []).map((e) => MOMENT_DU_REPAS[e.meal])],
@@ -116,12 +120,17 @@ export function useRappelsClient(clientId: string, prenom: string) {
     };
     void lancer();
     const s = AppState.addEventListener('change', (e) => e === 'active' && void replanifier(clientId, prenom).catch(() => undefined));
-    return () => s.remove();
+    // Une séance placée ou décalée dans l'agenda : son rappel suit aussitôt.
+    const arret = ecouterAgendaChange(() => void replanifier(clientId, prenom).catch(() => undefined));
+    return () => {
+      s.remove();
+      arret();
+    };
   }, [clientId, prenom]);
 }
 
 const TYPES: { cle: keyof PreferencesRappels; titre: string; detail: string }[] = [
-  { cle: 'seances', titre: 'Mes séances', detail: 'Le matin d’une séance prévue, et 2 h avant un rendez-vous avec ton coach.' },
+  { cle: 'seances', titre: 'Mes séances', detail: '1 h avant une séance placée dans ton agenda (le matin si elle n’a pas d’heure), et 2 h avant un rendez-vous avec ton coach.' },
   { cle: 'repas', titre: 'Noter mes repas', detail: 'Le midi et le soir, seulement si le repas n’est pas encore noté.' },
   { cle: 'motivation', titre: 'Motivation', detail: 'Un petit mot d’encouragement le mardi et le vendredi matin.' },
   { cle: 'bilan', titre: 'Bilan de la semaine', detail: 'Le dimanche à 18 h, s’il n’est pas encore rempli.' },

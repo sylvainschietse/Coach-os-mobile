@@ -295,9 +295,9 @@ export function EntrainementClient({
           </>
         ) : (
           <>
-            {espace.cycle && (
+            {(espace.cycle || !apercu) && (
               <MonCalendrier
-                key={`${clientId}:${espace.cycle.id}`}
+                key={`${clientId}:${espace.cycle?.id ?? ''}`}
                 clientId={clientId}
                 espace={espace}
                 creneaux={calendrier.donnee}
