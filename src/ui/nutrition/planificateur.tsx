@@ -3,7 +3,7 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Timer, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, SlidersHorizontal, Timer, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -161,10 +161,13 @@ export function Planificateur({
   data,
   vue,
   onVue,
+  onProfil,
 }: {
   data: DonneesNutrition;
   vue: 'recettes' | 'semaine';
   onVue: (s: 'recettes' | 'semaine') => void;
+  /** Ouvre « Mes objectifs », où le client corrige ce qui bloque le calcul. */
+  onProfil?: () => void;
 }) {
   const cible = data.objectifCoach || data.calcul.cible;
   const prefs = data.preferences;
@@ -616,10 +619,14 @@ export function Planificateur({
                   <Action icone={RefreshCw} variante="contour" nom="Actualiser le planning" desactive={loading || busy} onPress={actualiser} />
                 </View>
                 {!cible && (
-                  <Text style={doux}>
-                    Enregistre ton profil ou demande des objectifs au coach pour activer la proposition automatique. Tu peux choisir tes recettes
-                    manuellement.
-                  </Text>
+                  <>
+                    <Text style={doux}>
+                      {data.enregistre && data.calcul.raison
+                        ? `La proposition automatique a besoin de tes calories du jour, et elles ne sont pas calculées : ${data.calcul.raison} Corrige-le dans Mes objectifs ou demande des objectifs au coach. Tu peux aussi choisir tes recettes manuellement.`
+                        : 'Enregistre ton profil ou demande des objectifs au coach pour activer la proposition automatique. Tu peux choisir tes recettes manuellement.'}
+                    </Text>
+                    {onProfil && <Action icone={SlidersHorizontal} variante="contour" libelle="Ouvrir Mes objectifs" desactive={busy} onPress={onProfil} />}
+                  </>
                 )}
                 <Text style={doux}>
                   La proposition utilise les préférences enregistrées et {prefs.repas} repas par jour. Les totaux restent estimés et peuvent être ajustés.

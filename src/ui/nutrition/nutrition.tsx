@@ -351,7 +351,7 @@ export function NutritionProfil({ clientId, coach = false, optionNutrition = tru
           ) : section === 'journal' || section === 'personnelles' ? (
             <PersonnelNutrition key={`${clientId}:${section}`} data={data} vue={section} coach={coach} />
           ) : section !== 'profil' ? (
-            <Planificateur data={data} vue={section} onVue={setSection} />
+            <Planificateur data={data} vue={section} onVue={setSection} onProfil={coach ? undefined : () => setSection('profil')} />
           ) : (
             <>
               {coach && <ReponsesQuestionnaire prefs={data.preferences} nom={data.nom || 'ton client'} enregistre={data.enregistre} />}
