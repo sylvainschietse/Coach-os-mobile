@@ -135,9 +135,11 @@ export function recipeOptions(r: Recipe): Variant[] {
  * place) garde son nom d'origine, « Bol de saumon… » : cette ligne dit ce qui a été remplacé, pour qu'on ne croie pas
  * à du poisson dans une semaine végétarienne. `null` quand la recette n'a pas été adaptée.
  */
+/** Variante végétarienne ou vegan d'une recette de viande ou de poisson (remplacement par tofu, tempeh, adaptation). */
+export const estConvertie = (r: Recipe, v: Variant) => v.diet !== 'omnivore' && !!r.variants[0]?.ingredients.some((i) => i.animal === 'meat');
 export function versionVegetale(r: Recipe, m: Pick<Meal, 'variantId' | 'swaps'>, v: Variant): string | null {
   const base = r.variants[0];
-  if (v.diet === 'omnivore' || !base || !base.ingredients.some((i) => i.animal === 'meat')) return null;
+  if (!estConvertie(r, v)) return null;
   const version = v.diet === 'vegan' ? 'Version vegan' : 'Version végétarienne';
   const remplaces = (m.swaps ?? []).flatMap((s) => {
     const avant = base.ingredients[s.ingredientIndex]?.label,
@@ -299,8 +301,8 @@ export function richeEnFodmap(v: Variant) {
     r = v.ingredients.some((i) => {
       if (i.optional) return false;
       const t = normeMemo(i.label + ' ' + i.original);
-      // Laits végétaux, beurre de cacahuète, oignon nouveau (partie verte), pain au levain : repères bas en FODMAP.
-      const s = t.replace(/\b(lait|milk|yogh?urt|yaourt|creme|cream)s? (d'|de |of )?(amande|almond|avoine|oat|soja|soy|coco|coconut|riz|rice)/g, '').replace(/peanut butter|beurre de cacahuete|spring onions?|oignons? nouveaux?|sourdough|levain|green beans?|haricots? verts?|maple|erable|pommes? de terre|potato(es)?|cider vinegar|vinaigre de cidre|sans gluten|gluten[- ]free|lactose[- ]free|sans lactose|buckwheat|sarrasin|rice (noodles?|flour)|farine de riz|nouilles? de riz|coconut cream|creme de coco/g, '');
+      // Laits végétaux, beurre de cacahuète, oignon nouveau (partie verte), pain au levain, tomates cerises : repères bas en FODMAP.
+      const s = t.replace(/\b(lait|milk|yogh?urt|yaourt|creme|cream)s? (d'|de |of )?(amande|almond|avoine|oat|soja|soy|coco|coconut|riz|rice)/g, '').replace(/peanut butter|beurre de cacahuete|spring onions?|oignons? nouveaux?|sourdough|levain|green beans?|haricots? verts?|maple|erable|pommes? de terre|potato(es)?|cider vinegar|vinaigre de cidre|sans gluten|gluten[- ]free|lactose[- ]free|sans lactose|buckwheat|sarrasin|rice (noodles?|flour)|farine de riz|nouilles? de riz|coconut cream|creme de coco|cherry tomato(es)?|tomates? cerises?/g, '');
       return FODMAP.test(s) && !(/\b(milk|lait|yogh?urt|yaourt)\b/.test(s) && SANS_LACTOSE.test(t));
     });
     fodmapsDe.set(v, r);
@@ -370,7 +372,7 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
   const pool = recipes.flatMap((r) =>
     recipeOptions(r)
       .filter((v) => compatible(r, v, p, month))
-      .map((v) => ({ recipeId: r.id, variantId: v.id, portions: 1, recipe: r, variant: v, like: preferred(v, p) })),
+      .map((v) => ({ recipeId: r.id, variantId: v.id, portions: 1, recipe: r, variant: v, like: preferred(v, p), convertie: estConvertie(r, v) })),
   );
   const slots =
     p.repas === 1 ? ['plat'] : p.repas === 2 ? ['plat', 'plat'] : ['breakfast', 'plat', 'plat', ...Array(Math.max(0, p.repas - 3)).fill('collation')];
@@ -438,8 +440,13 @@ export function generateWeek(p: Preferences, t: Target, week: string): { plan: P
     const menus = new Map<string, Candidat[]>();
     for (const type of new Set(slots)) {
       const choix: Candidat[] = [];
-      for (const { x } of groups[slots.indexOf(type)].map((x) => ({ x, r: random() + x.like * 0.4 })).sort((a, b) => b.r - a.r))
-        if (choix.length < taille[type] && !choix.some((c) => c.recipeId === x.recipeId)) choix.push(x);
+      // Les recettes végétariennes d'origine passent avant celles de viande ou de poisson converties (tofu, tempeh) :
+      // une recette convertie ne sert qu'à compléter quand il n'y en a pas assez, jusqu'au minimum utile du style.
+      const minimum = style === 'economique' ? Math.min(taille[type], type === 'plat' ? 3 : 2) : taille[type];
+      for (const { x } of groups[slots.indexOf(type)]
+        .map((x) => ({ x, r: random() + x.like * 0.4 - (x.convertie ? 10 : 0) }))
+        .sort((a, b) => b.r - a.r))
+        if (choix.length < (x.convertie ? minimum : taille[type]) && !choix.some((c) => c.recipeId === x.recipeId)) choix.push(x);
       menus.set(type, choix);
     }
     // Chaque recette au plus autant de fois qu'il faut pour couvrir la semaine, pour garder un peu de variété.
