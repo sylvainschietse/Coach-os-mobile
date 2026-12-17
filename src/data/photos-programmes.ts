@@ -30,6 +30,10 @@ const PHOTOS = {
   'ref-nip': require('../../assets/images/programmes/ref-nip.jpg'),
   'ref-bws': require('../../assets/images/programmes/ref-bws.jpg'),
   coaching: require('../../assets/images/programmes/coaching.jpg'),
+  'course-trail-1': require('../../assets/images/programmes/course-trail-1.jpg'),
+  'course-trail-2': require('../../assets/images/programmes/course-trail-2.jpg'),
+  'course-route-1': require('../../assets/images/programmes/course-route-1.jpg'),
+  'course-route-2': require('../../assets/images/programmes/course-route-2.jpg'),
 } satisfies Record<CleProgramme, number>;
 
 /** Ce que montre chaque photo, lu par les lecteurs d'écran. */
@@ -58,6 +62,10 @@ const DESCRIPTIONS: Record<CleProgramme, string> = {
   'ref-nip': 'Une femme au hip thrust avec barre',
   'ref-bws': 'Un homme fait des tractions en salle',
   coaching: 'Une coach et son client se tapent dans la main pendant la séance',
+  'course-trail-1': 'Une femme court en montée sur un sentier de montagne',
+  'course-trail-2': 'Un homme court en descente sur un sentier en forêt',
+  'course-route-1': 'Une femme court sur une route le long d’un fleuve en ville',
+  'course-route-2': 'Un homme court sur une petite route bordée d’arbres',
 };
 
 export function photoProgramme(p: ProgrammeIllustre) {
