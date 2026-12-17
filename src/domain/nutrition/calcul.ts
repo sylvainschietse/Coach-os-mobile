@@ -102,7 +102,11 @@ export function calculate(p: Preferences) {
       entretien: null,
       coefficient: null,
       cible: null,
-      raison: 'Ce profil nécessite des objectifs définis avec un professionnel de la nutrition ; le calcul standard est désactivé.',
+      raison:
+        (p.specifique
+          ? 'Tu as indiqué un suivi spécifique (grossesse, allaitement, suivi médical ou objectif « Grossesse ou post-partum »)'
+          : `Tu as indiqué ${p.age} ans, en dehors de la plage du calcul standard (18 à 78 ans)`) +
+        ' : tes objectifs se définissent avec un professionnel de la nutrition, le calcul standard est désactivé.',
     };
   if (p.taille < 100 || p.poids < 20)
     return { repos: null, entretien: null, coefficient: null, cible: null, raison: 'Vérifie le poids et la taille renseignés.' };
