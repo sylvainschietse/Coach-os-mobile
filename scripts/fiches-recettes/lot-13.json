@@ -1,0 +1,9 @@
+[
+{"id":"tomato-pepper-bean-one-pot","etapes":[
+{"t":"Hacher l’oignon, le céleri et les carottes, émincer les poivrons, écraser l’ail. Rincer et égoutter tous les haricots.","type":"prep","min":15},
+{"t":"Chauffer l’huile dans une grande cocotte sur feu doux et faire fondre l’oignon, le céleri et les carottes 10 min. Ajouter les poivrons 5 min, puis l’ail 1 min.","type":"cuisson","min":16,"feu":"doux"},
+{"t":"Ajouter le concentré, les haricots, les tomates, {200ml} d’eau, le cube de bouillon émietté, le laurier, le sucre et le vinaigre.","type":"cuisson","min":3,"feu":"moyen"},
+{"t":"Laisser mijoter à découvert 25 min, jusqu’à ce que la sauce ait réduit et que les poivrons soient tendres. Goûter et poivrer.","type":"cuisson","min":25,"feu":"doux"},
+{"t":"Retirer le laurier et servir.","type":"assemblage","min":1}],
+"conservation":{"frigo":4,"congel":true,"rechauffer":"Idéal batch : se congèle en portions 3 mois ; réchauffer à couvert."}}
+]
