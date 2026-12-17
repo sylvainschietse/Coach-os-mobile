@@ -2,17 +2,21 @@
 // les participants, suivre les classements. Côté client (accueil) : ses défis en cours, sa place, le classement,
 // et « Quitter ce défi ». Les participants ne voient des autres que le prénom, l'initiale et le score.
 import { Check, Flag, Gift, Plus, Trash2, Trophy } from '@/ui/icones';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { depot } from '@/data';
 import { defis, type DefiAvecParticipants } from '@/data/defis';
+import { enregistrerGroupe, lireGroupes, supprimerGroupe } from '@/data/groupes-defi';
 import {
+  basculerGroupe,
   classer,
   erreursDefi,
   etatDefi,
   formaterScore,
   gagnants,
+  groupeCoche,
+  groupesDesDefis,
   IDEES_RECOMPENSE,
   messageParticipant,
   MESURES_DEFI,
@@ -21,6 +25,7 @@ import {
   texteEtat,
   texteRecompense,
   type Defi,
+  type GroupeParticipants,
   type MesureDefi,
   type Rang,
 } from '@/domain/defis';
@@ -326,11 +331,14 @@ type Brouillon = {
 function NouveauDefi({
   coachId,
   clients,
+  anciens,
   onCree,
   onAnnuler,
 }: {
   coachId: string;
   clients: { id: string; nom: string }[];
+  /** Les défis déjà lancés : leurs participants servent de groupes tout prêts. */
+  anciens: DefiAvecParticipants[];
   onCree: () => void;
   onAnnuler: () => void;
 }) {
@@ -452,19 +460,17 @@ function NouveauDefi({
         )}
       </View>
       <View style={{ gap: 6 }}>
-        <Text style={ts.titreChamp}>Participants ({b.participants.length})</Text>
-        {clients.map((c) => (
-          <CaseACocher
-            key={c.id}
-            libelle={c.nom}
-            valeur={b.participants.includes(c.id)}
-            onChange={(v) =>
-              maj({
-                participants: v ? [...b.participants, c.id] : b.participants.filter((p) => p !== c.id),
-              })
-            }
-          />
-        ))}
+        <Text style={ts.titreChamp}>
+          Participants ({b.participants.length}
+          {clients.length ? ` sur ${clients.length}` : ''})
+        </Text>
+        <ChoixParticipants
+          coachId={coachId}
+          clients={clients}
+          anciens={anciens}
+          selection={b.participants}
+          onChange={(participants) => maj({ participants })}
+        />
         <Text style={doux}>
           Les participants verront le prénom, l’initiale du nom et le score des autres. Préviens-les avant de les inscrire ; chacun peut quitter le défi depuis
           son appli.
@@ -476,6 +482,120 @@ function NouveauDefi({
         <Action variante="contour" libelle="Annuler" onPress={onAnnuler} />
       </View>
     </Bloc>
+  );
+}
+
+/**
+ * La liste des clients à cocher, avec de quoi aller vite : « Tout sélectionner », les groupes enregistrés par le coach
+ * et les participants des derniers défis. Toucher un groupe coche ses membres ; le retoucher les décoche.
+ */
+function ChoixParticipants({
+  coachId,
+  clients,
+  anciens,
+  selection,
+  onChange,
+}: {
+  coachId: string;
+  clients: { id: string; nom: string }[];
+  anciens: DefiAvecParticipants[];
+  selection: string[];
+  onChange: (s: string[]) => void;
+}) {
+  const ids = clients.map((c) => c.id);
+  const [mesGroupes, setMesGroupes] = useState<GroupeParticipants[]>([]);
+  const [nomGroupe, setNomGroupe] = useState<string | null>(null);
+  const [aSupprimer, setASupprimer] = useState<GroupeParticipants | null>(null);
+  useEffect(() => {
+    lireGroupes(coachId).then(setMesGroupes);
+  }, [coachId]);
+
+  const tous = ids.length > 0 && ids.every((id) => selection.includes(id));
+  const groupes = [...mesGroupes, ...groupesDesDefis(anciens)].filter((g) => g.membres.some((m) => ids.includes(m)));
+  const enregistrer = async () => {
+    const nom = (nomGroupe ?? '').trim();
+    if (!nom || !selection.length) return;
+    setMesGroupes(await enregistrerGroupe(coachId, nom, selection));
+    setNomGroupe(null);
+  };
+
+  if (!clients.length) return <Text style={doux}>Aucun client actif pour le moment.</Text>;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Action petit variante="contour" icone={Check} libelle={tous ? 'Tout désélectionner' : 'Tout sélectionner'} onPress={() => onChange(tous ? [] : ids)} />
+        {selection.length > 0 && !tous && <Action petit variante="fantome" libelle="Tout décocher" onPress={() => onChange([])} />}
+      </View>
+      {groupes.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <Text style={doux}>Groupes : touche pour cocher tout le groupe, retouche pour le décocher.</Text>
+          <Puces>
+            {groupes.map((g) => (
+              <Puce
+                key={g.id}
+                libelle={`${g.nom} (${g.membres.filter((m) => ids.includes(m)).length})`}
+                actif={groupeCoche(selection, g.membres, ids)}
+                onPress={() => onChange(basculerGroupe(selection, g.membres, ids))}
+              />
+            ))}
+          </Puces>
+        </View>
+      )}
+      {clients.map((c) => (
+        <CaseACocher
+          key={c.id}
+          libelle={c.nom}
+          valeur={selection.includes(c.id)}
+          onChange={(v) => onChange(v ? ids.filter((id) => id === c.id || selection.includes(id)) : selection.filter((p) => p !== c.id))}
+        />
+      ))}
+      {nomGroupe === null ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {selection.length > 1 && (
+            <Action petit variante="contour" icone={Plus} libelle="Enregistrer ces clients comme groupe" onPress={() => setNomGroupe('')} />
+          )}
+          {mesGroupes.length > 0 && (
+            <Action petit variante="fantome" icone={Trash2} libelle="Supprimer un groupe" onPress={() => setASupprimer(mesGroupes[0])} />
+          )}
+        </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          <Saisie
+            libelle={`Nom du groupe (${selection.length} clients)`}
+            placeholder="Ex. : Groupe du mardi, Running, Les ados…"
+            max={40}
+            valeur={nomGroupe}
+            onChange={setNomGroupe}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Action petit libelle="Enregistrer le groupe" desactive={!nomGroupe.trim()} onPress={enregistrer} />
+            <Action petit variante="contour" libelle="Annuler" onPress={() => setNomGroupe(null)} />
+          </View>
+        </View>
+      )}
+      {aSupprimer && (
+        <View style={{ gap: 6 }}>
+          <Text style={doux}>Quel groupe supprimer ? Les clients ne sont pas touchés.</Text>
+          <Puces>
+            {mesGroupes.map((g) => (
+              <Puce key={g.id} libelle={g.nom} actif={aSupprimer.id === g.id} onPress={() => setASupprimer(g)} />
+            ))}
+          </Puces>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Action
+              petit
+              variante="danger"
+              libelle={`Supprimer « ${aSupprimer.nom} »`}
+              onPress={async () => {
+                setMesGroupes(await supprimerGroupe(coachId, aSupprimer.id));
+                setASupprimer(null);
+              }}
+            />
+            <Action petit variante="contour" libelle="Annuler" onPress={() => setASupprimer(null)} />
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -513,6 +633,7 @@ export function DefisCoach({ coachId }: { coachId: string }) {
         <NouveauDefi
           coachId={coachId}
           clients={donnee.clients}
+          anciens={donnee.liste}
           onAnnuler={() => setNouveau(false)}
           onCree={() => {
             setNouveau(false);
