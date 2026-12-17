@@ -36,6 +36,7 @@ import {
   total,
   targetNutrition,
   variantOf,
+  versionVegetale,
   weekShift,
   type Meal,
   type Nutrition,
@@ -696,6 +697,7 @@ export function Planificateur({
                   : plan[day].map((m, index) => {
                       const r = recipes.find((x) => x.id === m.recipeId)!;
                       const mv = variantOf(m)!;
+                      const vegetale = versionVegetale(r, m, mv);
                       return (
                         <Bloc key={index}>
                           <Pressable accessibilityRole="button" accessibilityLabel={'Voir ' + r.name} onPress={() => open(r, m.variantId, m.portions, index)}>
@@ -708,6 +710,7 @@ export function Planificateur({
                                 {m.slot === 'lunch' && day > 0 && plan[day - 1].some((x) => x.slot === 'dinner' && x.recipeId === m.recipeId) ? ' · restes d’hier soir' : ''}
                               </Text>
                               <Text style={[ts.titre, { marginTop: 4 }]}>{r.name}</Text>
+                              {!!vegetale && <Text style={[doux, { marginTop: 4, color: couleurs.texte, fontFamily: polices.texteGras }]}>{vegetale}</Text>}
                               {m.slot === 'dinner' && day < 6 && plan[day + 1].some((x) => x.slot === 'lunch' && x.recipeId === m.recipeId) && (
                                 <Text style={[doux, { marginTop: 4, color: couleurs.texte }]}>Cuisine-le en double : les restes font ton déjeuner de demain.</Text>
                               )}

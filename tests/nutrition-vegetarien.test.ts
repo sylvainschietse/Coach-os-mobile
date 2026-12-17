@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+
+import { blankPreferences } from '@/domain/nutrition/calcul';
+import { generateWeek, recipes, variantOf, versionVegetale } from '@/domain/nutrition/recettes';
+
+const cible = { calories: 3000, proteinesPct: 20, lipidesPct: 30, glucidesPct: 50, note: '' };
+const POISSON_VIANDE = /\b(salmon|tuna|cod|pollock|sea bass|trout|prawns?|shrimps?|chicken|turkey|beef|pork|ham|bacon|lamb)\b/i;
+
+describe('semaine végétarienne', () => {
+  it('aucune variante végétarienne ou vegan ne contient de poisson ni de viande', () => {
+    for (const r of recipes)
+      for (const v of r.variants)
+        if (v.diet !== 'omnivore') expect(v.ingredients.filter((i) => POISSON_VIANDE.test(i.original)).map((i) => `${r.id} : ${i.original}`)).toEqual([]);
+  });
+
+  it('la proposition ne sert que des repas sans viande ni poisson, et nomme les remplacements', () => {
+    const p = { ...blankPreferences(), regime: 'vegetarien' as const, repas: 5, sans: ['fodmap' as const] };
+    for (let k = 0; k < 10; k++)
+      for (const jour of generateWeek(p, cible, '2026-12-14').plan)
+        for (const m of jour) {
+          const r = recipes.find((x) => x.id === m.recipeId)!;
+          const v = variantOf(m)!;
+          expect(v.ingredients.some((i) => i.animal === 'meat')).toBe(false);
+          if (r.variants[0].ingredients.some((i) => i.animal === 'meat')) expect(versionVegetale(r, m, v)).toMatch(/^Version (végétarienne|vegan)/);
+        }
+  });
+});

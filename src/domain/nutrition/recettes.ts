@@ -130,6 +130,22 @@ export function recipeOptions(r: Recipe): Variant[] {
   optionCache.set(r.id, list);
   return list;
 }
+/**
+ * Une recette de viande ou de poisson servie dans une version végétarienne ou vegan (variante adaptée ou tofu, tempeh à la
+ * place) garde son nom d'origine, « Bol de saumon… » : cette ligne dit ce qui a été remplacé, pour qu'on ne croie pas
+ * à du poisson dans une semaine végétarienne. `null` quand la recette n'a pas été adaptée.
+ */
+export function versionVegetale(r: Recipe, m: Pick<Meal, 'variantId' | 'swaps'>, v: Variant): string | null {
+  const base = r.variants[0];
+  if (v.diet === 'omnivore' || !base || !base.ingredients.some((i) => i.animal === 'meat')) return null;
+  const version = v.diet === 'vegan' ? 'Version vegan' : 'Version végétarienne';
+  const remplaces = (m.swaps ?? []).flatMap((s) => {
+    const avant = base.ingredients[s.ingredientIndex]?.label,
+      apres = v.ingredients[s.ingredientIndex]?.label;
+    return avant && apres ? [`${apres.split(',')[0].toLowerCase()} à la place de : ${avant.split(',')[0].toLowerCase()}`] : [];
+  });
+  return remplaces.length ? `${version} : ${remplaces.join(' ; ')}` : `${version} de la recette, sans viande ni poisson`;
+}
 export function multiply(n: Nutrition, p: number): Nutrition {
   return { kcal: n.kcal * p, protein: n.protein * p, carbs: n.carbs * p, fat: n.fat * p };
 }
