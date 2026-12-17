@@ -480,7 +480,7 @@ export function BarreClient<T extends string>({
             >
               {actif && <View style={[styles.barreTrait, { backgroundColor: teinte, backgroundImage: u?.degrade }]} />}
               {Icone && <Icone size={20} color={actif ? teinte : couleurs.texteDoux} />}
-              <Text numberOfLines={1} style={[styles.barreTexte, { fontSize: serre ? 11 : 12 }, actif && { color: u?.fonce ?? couleurs.rouge, fontFamily: polices.texteGras }]}>
+              <Text numberOfLines={1} style={[styles.barreTexte, { fontSize: serre ? 11 : 12 }, actif && { color: u?.fonce ?? couleurs.rouge, fontFamily: polices.texteGras }, serre && { letterSpacing: -0.3 }]}>
                 {o.court ?? o.libelle}
               </Text>
             </Pressable>
