@@ -18,7 +18,7 @@ const cles = [
 
 describe("photos des recettes maison", () => {
   it("chaque photo correspond à une recette maison et à un fichier présent", () => {
-    expect(cles.length).toBeGreaterThanOrEqual(16);
+    expect(cles.length).toBeGreaterThanOrEqual(30);
     const ids = new Set(recipes.map((r) => r.id));
     for (const [, id, fichier] of cles) {
       expect(ids.has(id), id).toBe(true);
