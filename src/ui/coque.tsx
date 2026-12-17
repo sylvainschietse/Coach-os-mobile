@@ -117,7 +117,8 @@ export function CommutateurApercu({ valeur, onChange }: { valeur: 'coach' | 'cli
   );
 }
 
-export type OngletDef<T extends string> = { cle: T; libelle: string; icone?: LucideIcon };
+/** `court` : libellé plus court pour la barre du bas du téléphone, quand le libellé complet n'y tient pas. */
+export type OngletDef<T extends string> = { cle: T; libelle: string; court?: string; icone?: LucideIcon };
 
 /** `wellness-tabs` : onglets coach, l'actif en rouge plein, déroulement horizontal sur téléphone. */
 export function OngletsCoach<T extends string>({
@@ -455,6 +456,8 @@ export function BarreClient<T extends string>({
   nom?: string;
 }) {
   const { bottom } = useSafeAreaInsets();
+  // À six boutons et plus (espace coach), le texte rétrécit un peu pour tenir sur un téléphone étroit.
+  const serre = onglets.length > 5;
   return (
     <View accessibilityRole="tablist" aria-label={nom} style={[styles.barre, { paddingBottom: bottom }]}>
       <View style={styles.barreLigne}>
@@ -472,12 +475,13 @@ export function BarreClient<T extends string>({
               aria-current={actif ? 'page' : undefined}
               // Toucher l'onglet ouvert ramène à son début (Progrès : la page des cartes).
               onPress={() => onChange(o.cle)}
-              style={[styles.barreBouton, actif && { backgroundColor: u?.clair ?? 'rgba(195, 24, 30, 0.065)' }]}
+              aria-label={o.libelle}
+              style={[styles.barreBouton, serre && styles.barreBoutonSerre, actif && { backgroundColor: u?.clair ?? 'rgba(195, 24, 30, 0.065)' }]}
             >
               {actif && <View style={[styles.barreTrait, { backgroundColor: teinte, backgroundImage: u?.degrade }]} />}
               {Icone && <Icone size={20} color={actif ? teinte : couleurs.texteDoux} />}
-              <Text numberOfLines={1} style={[styles.barreTexte, { fontSize: 12 }, actif && { color: u?.fonce ?? couleurs.rouge, fontFamily: polices.texteGras }]}>
-                {o.libelle}
+              <Text numberOfLines={1} style={[styles.barreTexte, { fontSize: serre ? 11 : 12 }, actif && { color: u?.fonce ?? couleurs.rouge, fontFamily: polices.texteGras }, serre && { letterSpacing: -0.3 }]}>
+                {o.court ?? o.libelle}
               </Text>
             </Pressable>
           );
@@ -755,6 +759,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 12,
   },
+  barreBoutonSerre: { marginHorizontal: 1, paddingHorizontal: 1 },
   barreTrait: { position: 'absolute', top: 3.2, width: 18, height: 3, borderRadius: 99, backgroundColor: couleurs.rouge },
   barreTexte: { fontFamily: polices.texteMoyen, color: couleurs.texteDoux },
   hero: {
