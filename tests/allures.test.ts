@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { allureDansTexte, allureLisible, partVma, previsions, tempsPrevu, vmaDepuisCourse, zonesDe } from '@/domain/allures';
-import { vmaActuelle, vmaDuPassage } from '@/domain/allures-client';
+import { cardioDansTexte, vmaActuelle, vmaDuPassage, zonesCardioActuelles, zonesCardioDuPassage } from '@/domain/allures-client';
 import { appliquerCycle } from '@/domain/entrainement';
 import type { LignePrescription } from '@/domain/types';
 import type { TestClient } from '@/domain/tests-client';
@@ -101,5 +101,30 @@ describe('cycles des lignes de course', () => {
     expect(c3.series).toBe(3);
     expect(c3.consignes).toBe('Cycle 3');
     expect(c3.rir).toBeUndefined();
+  });
+});
+
+describe('zones cardio dans une séance', () => {
+  const karvonen = { protocole: 'karvonen', valeurs: { repos: 60, max: 190 }, profil };
+  it('lit les 5 zones du test Karvonen', () => {
+    const z = zonesCardioDuPassage(karvonen)!;
+    expect(z).toHaveLength(5);
+    // Zone 2 : 60 + 130 × 0,6 = 138 à 60 + 130 × 0,7 = 151 bpm.
+    expect(z[1]).toEqual({ zone: 2, min: 138, max: 151 });
+  });
+  it('transforme « zone 2 cardio » et « zone 4–5 cardio » en pouls', () => {
+    const z = zonesCardioDuPassage(karvonen);
+    expect(cardioDansTexte('Footing 65–75 % VMA · zone 2 cardio', z)?.texte).toBe('138–151 bpm');
+    expect(cardioDansTexte('Côte : effort 8/10 · zone 4–5 cardio', z)?.texte).toBe('164–190 bpm');
+    expect(cardioDansTexte('Côte : effort 8/10', z)).toBeNull();
+    expect(cardioDansTexte('zone 2 cardio', undefined)).toBeNull();
+  });
+  it('prend le test Karvonen le plus récent', () => {
+    const tests = [
+      { id: 'a', date: '2026-01-10', protocoles: [{ ...karvonen, valeurs: { repos: 70, max: 180 } }] },
+      { id: 'b', date: '2026-03-10', protocoles: [karvonen] },
+    ] as unknown as TestClient[];
+    expect(zonesCardioActuelles(tests)?.date).toBe('2026-03-10');
+    expect(zonesCardioActuelles([])).toBeUndefined();
   });
 });
