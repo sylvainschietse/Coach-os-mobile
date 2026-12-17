@@ -15,6 +15,8 @@ export interface Tuto {
   video: string;
   image?: string;
   pour: PublicTuto;
+  /** Côté coach : la rubrique où ranger le tuto dans l'Aide (Agenda, Clients…). */
+  rubrique?: string;
 }
 
 /** La liste livrée avec l'appli : affichée en démo, et sans réseau tant que la liste du serveur n'est pas arrivée. */
@@ -31,7 +33,7 @@ export const TUTOS_PAR_DEFAUT: Tuto[] = [
 
 /**
  * Les tutos du coach livrés avec l'appli. Les cinq premiers forment le parcours « Bien démarrer », affiché sur
- * Aujourd'hui tant qu'il n'est pas fini ; les suivants (par branche : Agenda, Nutrition…) s'ajoutent dans la table.
+ * Aujourd'hui tant qu'il n'est pas fini ; les suivants sont rangés par rubrique (Agenda, Clients, Nutrition…).
  */
 export const TUTOS_COACH_PAR_DEFAUT: Tuto[] = [
   { id: 'coach-tour', ordre: 101, titre: 'Le tour de ton espace', explication: 'Aujourd’hui, Agenda, Clients, Programmes, Activité : à quoi sert chaque onglet.', dureeSecondes: 54, video: 'coach-1-tour-espace.mp4', image: 'coach-1-tour-espace.jpg', pour: 'coach' },
@@ -39,6 +41,26 @@ export const TUTOS_COACH_PAR_DEFAUT: Tuto[] = [
   { id: 'coach-offres', ordre: 103, titre: 'Tes offres et ton paiement', explication: 'Ouvrir ton compte Stripe, créer tes offres et envoyer leur lien.', dureeSecondes: 40, video: 'coach-3-offres-paiement.mp4', image: 'coach-3-offres-paiement.jpg', pour: 'coach' },
   { id: 'coach-prospect', ordre: 104, titre: 'Du prospect au client', explication: 'Le questionnaire, la séance Booster, puis l’accès à l’appli pour Android ou iPhone.', dureeSecondes: 54, video: 'coach-4-prospect-client.mp4', image: 'coach-4-prospect-client.jpg', pour: 'coach' },
   { id: 'coach-programme', ordre: 105, titre: 'Donner un programme', explication: 'Choisir un programme tout prêt ou le créer pour ton client, qui le reçoit dans son appli.', dureeSecondes: 30, video: 'coach-5-programme-client.mp4', image: 'coach-5-programme-client.jpg', pour: 'coach' },
+  // Les tutos « par rubrique » : un geste précis chacun, rangés dans l'Aide sous leur rubrique.
+  { id: 'coach-seance-direct', ordre: 110, titre: 'Noter une séance en direct', explication: 'Pendant la séance, cocher les séries, lancer le repos, puis enregistrer avec un mot pour ton client.', dureeSecondes: 50, video: 'coach-r-seance-direct.mp4', image: 'coach-r-seance-direct.jpg', pour: 'coach', rubrique: 'Séance' },
+  { id: 'coach-agenda-rdv', ordre: 111, titre: 'Créer un rendez-vous', explication: 'Voir ton agenda au jour, à la semaine ou au mois, et poser un rendez-vous, même chaque semaine.', dureeSecondes: 42, video: 'coach-r-agenda-rdv.mp4', image: 'coach-r-agenda-rdv.jpg', pour: 'coach', rubrique: 'Agenda' },
+  { id: 'coach-agenda-gerer', ordre: 112, titre: 'Gérer tes rendez-vous', explication: 'Changer le statut d’une séance, ajouter une personne, et régler ton agenda et Google Agenda.', dureeSecondes: 46, video: 'coach-r-agenda-gerer.mp4', image: 'coach-r-agenda-gerer.jpg', pour: 'coach', rubrique: 'Agenda' },
+  { id: 'coach-suivi-client', ordre: 120, titre: 'Suivre les progrès d’un client', explication: 'Séances, charges, mensurations, pas et bien-être : tout son suivi sur un seul écran.', dureeSecondes: 38, video: 'coach-r-suivi-client.mp4', image: 'coach-r-suivi-client.jpg', pour: 'coach', rubrique: 'Clients' },
+  { id: 'coach-questionnaires-tests', ordre: 121, titre: 'Questionnaires et tests', explication: 'Envoyer un questionnaire ou le remplir ensemble, et faire passer un test physique.', dureeSecondes: 27, video: 'coach-r-questionnaires-tests.mp4', image: 'coach-r-questionnaires-tests.jpg', pour: 'coach', rubrique: 'Clients' },
+  { id: 'coach-echanges', ordre: 122, titre: 'Messages et documents', explication: 'Écrire ou envoyer un vocal à ton client, et partager ses bilans et documents.', dureeSecondes: 16, video: 'coach-r-echanges.mp4', image: 'coach-r-echanges.jpg', pour: 'coach', rubrique: 'Clients' },
+  { id: 'coach-boosters', ordre: 123, titre: 'Préparer et conclure un Booster', explication: 'Le briefing, l’entretien, les tests, puis le compte rendu envoyé à ton prospect.', dureeSecondes: 28, video: 'coach-r-boosters.mp4', image: 'coach-r-boosters.jpg', pour: 'coach', rubrique: 'Clients' },
+  { id: 'coach-defis', ordre: 124, titre: 'Lancer un défi', explication: 'Motiver tes clients avec un classement : pas, séances, jours actifs ou eau.', dureeSecondes: 15, video: 'coach-r-defis.mp4', image: 'coach-r-defis.jpg', pour: 'coach', rubrique: 'Clients' },
+  { id: 'coach-programme-creer', ordre: 130, titre: 'Créer un programme', explication: 'Décrire le programme à l’assistant, à l’écrit ou à la voix, puis le retoucher.', dureeSecondes: 20, video: 'coach-r-programme-creer.mp4', image: 'coach-r-programme-creer.jpg', pour: 'coach', rubrique: 'Programmes' },
+  { id: 'coach-programme-modifier', ordre: 131, titre: 'Adapter un programme', explication: 'Ouvrir le programme d’un client, changer une séance, remplacer un exercice.', dureeSecondes: 33, video: 'coach-r-programme-modifier.mp4', image: 'coach-r-programme-modifier.jpg', pour: 'coach', rubrique: 'Programmes' },
+  { id: 'coach-bibliotheque', ordre: 132, titre: 'Ta bibliothèque de programmes', explication: 'Trouver un programme tout prêt avec les filtres, ou créer une séance seule.', dureeSecondes: 21, video: 'coach-r-bibliotheque.mp4', image: 'coach-r-bibliotheque.jpg', pour: 'coach', rubrique: 'Programmes' },
+  { id: 'coach-recettes', ordre: 140, titre: 'Les recettes', explication: 'Tes recettes, celles de tes clients, et l’analyse d’une photo d’assiette.', dureeSecondes: 24, video: 'coach-r-recettes.mp4', image: 'coach-r-recettes.jpg', pour: 'coach', rubrique: 'Nutrition' },
+  { id: 'coach-nutrition-client', ordre: 141, titre: 'La nutrition d’un client', explication: 'Ses objectifs, sa semaine de repas et son journal alimentaire.', dureeSecondes: 26, video: 'coach-r-nutrition-client.mp4', image: 'coach-r-nutrition-client.jpg', pour: 'coach', rubrique: 'Nutrition' },
+  { id: 'coach-activite', ordre: 150, titre: 'Ton activité et tes paiements', explication: 'Ce que tu as encaissé, ajouter un paiement, créer et récupérer tes factures.', dureeSecondes: 31, video: 'coach-r-activite.mp4', image: 'coach-r-activite.jpg', pour: 'coach', rubrique: 'Activité' },
+  { id: 'coach-abonnement', ordre: 151, titre: 'L’abonnement d’un client', explication: 'Son offre, une remise, ses packs de séances et ses factures.', dureeSecondes: 22, video: 'coach-r-abonnement.mp4', image: 'coach-r-abonnement.jpg', pour: 'coach', rubrique: 'Activité' },
+  { id: 'coach-relances', ordre: 160, titre: 'Tes relances', explication: 'Les relances du jour sur l’accueil, et tes messages automatiques à régler.', dureeSecondes: 37, video: 'coach-r-relances.mp4', image: 'coach-r-relances.jpg', pour: 'coach', rubrique: 'Aujourd’hui' },
+  { id: 'coach-questionnaires-auto', ordre: 170, titre: 'Les questionnaires automatiques', explication: 'Choisir quels questionnaires partent tout seuls, à l’arrivée, chaque semaine ou chaque mois.', dureeSecondes: 17, video: 'coach-r-questionnaires-auto.mp4', image: 'coach-r-questionnaires-auto.jpg', pour: 'coach', rubrique: 'Profil' },
+  { id: 'coach-newsletters', ordre: 171, titre: 'Tes newsletters', explication: 'Envoyer une lettre illustrée à tes clients, ou un article prêt de la bibliothèque.', dureeSecondes: 23, video: 'coach-r-newsletters.mp4', image: 'coach-r-newsletters.jpg', pour: 'coach', rubrique: 'Profil' },
+  { id: 'coach-notifications', ordre: 172, titre: 'Tes notifications', explication: 'Tes alertes, et choisir ce que ton téléphone t’envoie.', dureeSecondes: 20, video: 'coach-r-notifications.mp4', image: 'coach-r-notifications.jpg', pour: 'coach', rubrique: 'Profil' },
 ];
 
 /** Les étapes du parcours « Bien démarrer », dans l'ordre. */
@@ -49,6 +71,18 @@ export const tutosParDefaut = (role: RoleAide): Tuto[] => (role === 'coach' ? TU
 
 /** Chacun ne voit que ses tutos : le coach ceux marqués « coach », le client tous les autres. */
 export const pourRole = (liste: Tuto[], role: RoleAide): Tuto[] => liste.filter((t) => (t.pour === 'coach') === (role === 'coach'));
+
+/** Les tutos regroupés par rubrique, dans l'ordre de la liste ; sans rubrique : « Autres tutos ». */
+export function parRubrique(liste: Tuto[]): { rubrique: string; tutos: Tuto[] }[] {
+  const groupes: { rubrique: string; tutos: Tuto[] }[] = [];
+  for (const t of liste) {
+    const nom = t.rubrique?.trim() || 'Autres tutos';
+    const g = groupes.find((x) => x.rubrique === nom);
+    if (g) g.tutos.push(t);
+    else groupes.push({ rubrique: nom, tutos: [t] });
+  }
+  return groupes;
+}
 
 /** La prochaine étape du parcours à faire, ou null quand tout est fait. */
 export function prochaineEtape(faites: ReadonlySet<string>): string | null {
