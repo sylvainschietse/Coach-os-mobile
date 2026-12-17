@@ -5,6 +5,7 @@ import type {
   ApercuPartage,
   CycleClient,
   CycleStocke,
+  DemandeActivite,
   DemandeCreneau,
   ElementCorbeille,
   EnTeteProgramme,
@@ -68,7 +69,13 @@ export interface Entrainement {
 
   espaceClient(clientId: string): Promise<EspaceEntrainement>;
   calendrier(clientId: string, cycleId: string): Promise<Planification[]>;
+  /** Séances prévues à partir de ce jour, tous cycles confondus : pour les rappels sur le téléphone. */
+  creneauxAVenir(clientId: string, depuis: string): Promise<Planification[]>;
   planifier(clientId: string, d: DemandeCreneau): Promise<void>;
+  /** Agenda du client : séances et activités hors programme entre ces deux jours, tous cycles confondus. */
+  agenda(clientId: string, du: string, au: string): Promise<Planification[]>;
+  /** Place ou déplace une activité hors programme (course, padel…) dans l'agenda du client. */
+  planifierActivite(clientId: string, d: DemandeActivite): Promise<void>;
   annulerCreneau(clientId: string, id: string): Promise<void>;
   /** Idempotent : le même id renvoyé répond « doublon » sans rien créer. */
   enregistrerRealisation(r: RealisationCycle): Promise<'enregistree' | 'doublon'>;

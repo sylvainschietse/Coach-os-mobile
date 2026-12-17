@@ -15,6 +15,7 @@ import {
   espaceClient,
   fusionnerSeance,
   planifier,
+  planifierActivite,
   restaurerLigne,
   seanceCoach,
   seancesBibliotheque,
@@ -391,9 +392,19 @@ export const entrainementDemo: Entrainement = {
   espaceClient: async (clientId) => espaceClient(await etat(), clientId),
   calendrier: async (clientId, cycleId) => (await etat()).planifications.filter((p) => p.clientId === clientId && p.cycleId === cycleId),
 
+  creneauxAVenir: async (clientId, depuis) =>
+    (await etat()).planifications.filter((p) => p.clientId === clientId && p.statut === 'Prévue' && p.date >= depuis),
+
   async planifier(clientId, d) {
     const e = await etat();
     await sauver({ ...e.stocke, planifications: planifier(e, clientId, d) });
+  },
+
+  agenda: async (clientId, du, au) => (await etat()).planifications.filter((p) => p.clientId === clientId && p.date >= du && p.date <= au),
+
+  async planifierActivite(clientId, d) {
+    const e = await etat();
+    await sauver({ ...e.stocke, planifications: planifierActivite(e, clientId, d) });
   },
 
   async annulerCreneau(clientId, id) {
