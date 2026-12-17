@@ -109,7 +109,8 @@ const nomCourt = (i: { foodName?: string; label: string }) => {
 };
 // Et dans l'autre sens, pour retrouver la photo d'une recette (rangée par uuid).
 const UUID_DE = Object.fromEntries(Object.entries(ORIGINE).map(([uuid, cle]) => [cle, uuid]));
-const photoDe = (id: string): number | undefined => PHOTOS_RECETTES[UUID_DE[id]];
+// Les recettes maison CoachGo n'ont pas d'uuid : leur photo est rangée sous leur identifiant.
+const photoDe = (id: string): number | undefined => PHOTOS_RECETTES[UUID_DE[id]] ?? PHOTOS_RECETTES[id];
 // Recette du plan du coach : rangée par uuid, ou retrouvée par son titre pour une copie personnelle.
 const photoPlan = (r: { recetteId: string; titre: string }): number | undefined =>
   PHOTOS_RECETTES[r.recetteId] ?? PHOTOS_RECETTES[IDS_PAR_TITRE[r.titre.trim()]];
