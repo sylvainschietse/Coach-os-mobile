@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 
 import { depot } from '@/data';
 import { defis, type DefiAvecParticipants } from '@/data/defis';
-import { enregistrerGroupe, lireGroupes, supprimerGroupe } from '@/data/groupes-defi';
+import { groupesDefi } from '@/data/groupes-defi';
 import {
   basculerGroupe,
   classer,
@@ -506,8 +506,22 @@ function ChoixParticipants({
   const [mesGroupes, setMesGroupes] = useState<GroupeParticipants[]>([]);
   const [nomGroupe, setNomGroupe] = useState<string | null>(null);
   const [aSupprimer, setASupprimer] = useState<GroupeParticipants | null>(null);
+  const [erreurGroupe, setErreurGroupe] = useState<string | null>(null);
+  const essayer = async (f: () => Promise<GroupeParticipants[]>) => {
+    try {
+      setMesGroupes(await f());
+      setErreurGroupe(null);
+      return true;
+    } catch (x) {
+      setErreurGroupe(x instanceof Error ? x.message : 'Groupes indisponibles pour le moment.');
+      return false;
+    }
+  };
   useEffect(() => {
-    lireGroupes(coachId).then(setMesGroupes);
+    groupesDefi
+      .lire(coachId)
+      .then(setMesGroupes)
+      .catch((x: unknown) => setErreurGroupe(x instanceof Error ? x.message : 'Groupes indisponibles pour le moment.'));
   }, [coachId]);
 
   const tous = ids.length > 0 && ids.every((id) => selection.includes(id));
@@ -515,8 +529,7 @@ function ChoixParticipants({
   const enregistrer = async () => {
     const nom = (nomGroupe ?? '').trim();
     if (!nom || !selection.length) return;
-    setMesGroupes(await enregistrerGroupe(coachId, nom, selection));
-    setNomGroupe(null);
+    if (await essayer(() => groupesDefi.enregistrer(coachId, nom, selection))) setNomGroupe(null);
   };
 
   if (!clients.length) return <Text style={doux}>Aucun client actif pour le moment.</Text>;
@@ -573,6 +586,7 @@ function ChoixParticipants({
           </View>
         </View>
       )}
+      {erreurGroupe && <Etat erreur={erreurGroupe} />}
       {aSupprimer && (
         <View style={{ gap: 6 }}>
           <Text style={doux}>Quel groupe supprimer ? Les clients ne sont pas touchés.</Text>
@@ -587,8 +601,7 @@ function ChoixParticipants({
               variante="danger"
               libelle={`Supprimer « ${aSupprimer.nom} »`}
               onPress={async () => {
-                setMesGroupes(await supprimerGroupe(coachId, aSupprimer.id));
-                setASupprimer(null);
+                if (await essayer(() => groupesDefi.supprimer(coachId, aSupprimer.id))) setASupprimer(null);
               }}
             />
             <Action petit variante="contour" libelle="Annuler" onPress={() => setASupprimer(null)} />
