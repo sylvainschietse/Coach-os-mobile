@@ -16,6 +16,7 @@ interface LigneTuto {
   video: string;
   image: string | null;
   pour: string | null;
+  rubrique: string | null;
 }
 
 const PUBLICS: PublicTuto[] = ['tous', 'nutrition', 'cycle', 'coach'];
@@ -25,8 +26,8 @@ export const tutos = {
   async lister(role: RoleAide = 'client'): Promise<Tuto[]> {
     const parDefaut = tutosParDefaut(role);
     if (!supabase) return parDefaut;
-    const { data, error } = await supabase.from('tutos').select('id, ordre, titre, explication, duree_secondes, video, image, pour').order('ordre');
-    // Table pas encore créée ou vide : la liste livrée avec l'appli plutôt qu'une page vide.
+    const { data, error } = await supabase.from('tutos').select('id, ordre, titre, explication, duree_secondes, video, image, pour, rubrique').order('ordre');
+    // Table pas encore créée, sans la colonne « rubrique », ou vide : la liste livrée avec l'appli plutôt qu'une page vide.
     if (error || !data?.length) return parDefaut;
     const liste = pourRole(ranger(
       (data as LigneTuto[]).map((l) => ({
@@ -38,6 +39,7 @@ export const tutos = {
         video: l.video,
         image: l.image ?? undefined,
         pour: PUBLICS.includes(l.pour as PublicTuto) ? (l.pour as PublicTuto) : 'tous',
+        rubrique: l.rubrique ?? undefined,
       })),
     ), role);
     return liste.length ? liste : parDefaut;

@@ -28,13 +28,13 @@ export function AideTutos({ role = 'client' }: { role?: RoleAide }) {
       <Hero
         kicker="Aide"
         titre="Les tutos en vidéo"
-        sousTitre={coach ? 'Une minute par geste, avec les sous-titres. Commence par « Bien démarrer », dans l’ordre.' : 'Moins d’une minute chacun, avec les sous-titres. Touche une vidéo pour la lancer.'}
+        sousTitre={coach ? 'Une minute par geste, avec les sous-titres. Commence par « Bien démarrer », dans l’ordre.' : 'Environ une minute chacun, avec les sous-titres. Touche une vidéo pour la lancer.'}
       />
       {coach && etapes.length > 0 && <Text style={[titreSection, { marginTop: espace(1) }]}>Bien démarrer</Text>}
       {etapes.map((t, i) => (
         <CarteTuto key={t.id} tuto={t} numero={i + 1} role={role} fait={!!parcours?.faites.has(t.id)} />
       ))}
-      {coach
+      {autres.some((t) => t.rubrique)
         ? parRubrique(autres).map((g) => (
             <View key={g.rubrique} style={{ gap: espace(3) }}>
               <Text accessibilityRole="header" style={[titreSection, { marginTop: espace(2) }]}>

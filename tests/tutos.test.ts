@@ -34,8 +34,11 @@ describe('tutos de la rubrique Aide', () => {
     expect(tutoSuivant(l, 'z')).toBeNull();
   });
 
-  it('les 8 tutos livrés sont rangés et chaque bulle mène à un tuto qui existe', () => {
-    expect(ranger(TUTOS_PAR_DEFAUT)).toHaveLength(8);
+  it('les tutos client livrés sont rangés, chacun dans sa rubrique, et chaque bulle mène à un tuto qui existe', () => {
+    expect(ranger(TUTOS_PAR_DEFAUT)).toHaveLength(TUTOS_PAR_DEFAUT.length);
+    expect(TUTOS_PAR_DEFAUT.length).toBeGreaterThanOrEqual(18);
+    expect(TUTOS_PAR_DEFAUT.every((x) => x.rubrique && x.pour !== 'coach')).toBe(true);
+    expect(parRubrique(ranger(TUTOS_PAR_DEFAUT)).map((g) => g.rubrique)).toEqual(['Démarrer', 'Entraînement', 'Progrès', 'Nutrition']);
     const ids = new Set(TUTOS_PAR_DEFAUT.map((x) => x.id));
     for (const a of Object.values(ASTUCES)) if (a.tuto) expect(ids.has(a.tuto)).toBe(true);
   });
@@ -56,11 +59,11 @@ describe('tutos de la rubrique Aide', () => {
 
   it('les tutos par rubrique du coach : tous rangés, chacun avec sa rubrique, regroupés dans l’ordre', () => {
     const autres = ranger(TUTOS_COACH_PAR_DEFAUT).filter((x) => !(BIEN_DEMARRER as readonly string[]).includes(x.id));
-    expect(autres.length).toBeGreaterThanOrEqual(19);
+    expect(autres.length).toBeGreaterThanOrEqual(29);
     expect(autres.every((x) => x.rubrique && x.video.endsWith('.mp4'))).toBe(true);
     const groupes = parRubrique(autres).map((g) => g.rubrique);
     expect(new Set(groupes).size).toBe(groupes.length);
-    expect(groupes.slice(0, 3)).toEqual(['Séance', 'Agenda', 'Clients']);
+    expect(groupes.slice(0, 3)).toEqual(['Agenda', 'Séance', 'Prospects']);
     expect(parRubrique([t('x', 1)])[0].rubrique).toBe('Autres tutos');
   });
 });
