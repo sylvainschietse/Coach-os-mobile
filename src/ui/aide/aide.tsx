@@ -1,11 +1,11 @@
 // Rubrique « Aide » du client : les tutos vidéo (titre, deux lignes d'explication, durée), puis « Besoin d'aide ?
 // Contacte ton coach » qui ouvre la messagerie de l'appli. Ouverte par le « ? » de l'en-tête ou depuis Mon compte.
-// Côté coach : ses propres tutos (parcours « Bien démarrer » puis les autres), sans « Contacte ton coach ».
+// Côté coach : ses propres tutos (parcours « Bien démarrer » puis les autres, par rubrique), sans « Contacte ton coach ».
 import { router } from 'expo-router';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { tutos } from '@/data/tutos';
-import { BIEN_DEMARRER, dureeTuto, ETIQUETTE_PUBLIC, tutosParDefaut, type RoleAide, type Tuto } from '@/domain/tutos';
+import { BIEN_DEMARRER, dureeTuto, ETIQUETTE_PUBLIC, parRubrique, tutosParDefaut, type RoleAide, type Tuto } from '@/domain/tutos';
 import { useBienDemarrer } from '@/lib/bien-demarrer';
 import { useSession } from '@/data/session';
 import { useCharger } from '@/lib/useCharger';
@@ -34,10 +34,18 @@ export function AideTutos({ role = 'client' }: { role?: RoleAide }) {
       {etapes.map((t, i) => (
         <CarteTuto key={t.id} tuto={t} numero={i + 1} role={role} fait={!!parcours?.faites.has(t.id)} />
       ))}
-      {coach && autres.length > 0 && <Text style={[titreSection, { marginTop: espace(2) }]}>Par rubrique</Text>}
-      {autres.map((t, i) => (
-        <CarteTuto key={t.id} tuto={t} numero={i + 1 + (coach ? etapes.length : 0)} role={role} />
-      ))}
+      {coach
+        ? parRubrique(autres).map((g) => (
+            <View key={g.rubrique} style={{ gap: espace(3) }}>
+              <Text accessibilityRole="header" style={[titreSection, { marginTop: espace(2) }]}>
+                {g.rubrique}
+              </Text>
+              {g.tutos.map((t) => (
+                <CarteTuto key={t.id} tuto={t} numero={etapes.length + autres.indexOf(t) + 1} role={role} />
+              ))}
+            </View>
+          ))
+        : autres.map((t, i) => <CarteTuto key={t.id} tuto={t} numero={i + 1} role={role} />)}
       {!coach && <BesoinAide />}
     </View>
   );

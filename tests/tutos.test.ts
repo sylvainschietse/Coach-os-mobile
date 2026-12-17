@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { adresseTuto, ASTUCES, BIEN_DEMARRER, dureeTuto, pourRole, prochaineEtape, ranger, TUTOS_COACH_PAR_DEFAUT, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
+import { adresseTuto, ASTUCES, parRubrique, BIEN_DEMARRER, dureeTuto, pourRole, prochaineEtape, ranger, TUTOS_COACH_PAR_DEFAUT, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
 
 const t = (id: string, ordre: number): Tuto => ({ id, ordre, titre: id, explication: '', dureeSecondes: 30, video: `${id}.mp4`, pour: 'tous' });
 
@@ -47,10 +47,20 @@ describe('tutos de la rubrique Aide', () => {
   });
 
   it('« Bien démarrer » : 5 étapes livrées, dans l’ordre, la suivante est la première pas faite', () => {
-    expect(ranger(TUTOS_COACH_PAR_DEFAUT).map((x) => x.id)).toEqual([...BIEN_DEMARRER]);
+    expect(ranger(TUTOS_COACH_PAR_DEFAUT).slice(0, 5).map((x) => x.id)).toEqual([...BIEN_DEMARRER]);
     expect(TUTOS_COACH_PAR_DEFAUT.every((x) => x.pour === 'coach')).toBe(true);
     expect(prochaineEtape(new Set())).toBe('coach-tour');
     expect(prochaineEtape(new Set(['coach-tour', 'coach-offres']))).toBe('coach-profil');
     expect(prochaineEtape(new Set(BIEN_DEMARRER))).toBeNull();
+  });
+
+  it('les tutos par rubrique du coach : tous rangés, chacun avec sa rubrique, regroupés dans l’ordre', () => {
+    const autres = ranger(TUTOS_COACH_PAR_DEFAUT).filter((x) => !(BIEN_DEMARRER as readonly string[]).includes(x.id));
+    expect(autres.length).toBeGreaterThanOrEqual(19);
+    expect(autres.every((x) => x.rubrique && x.video.endsWith('.mp4'))).toBe(true);
+    const groupes = parRubrique(autres).map((g) => g.rubrique);
+    expect(new Set(groupes).size).toBe(groupes.length);
+    expect(groupes.slice(0, 3)).toEqual(['Séance', 'Agenda', 'Clients']);
+    expect(parRubrique([t('x', 1)])[0].rubrique).toBe('Autres tutos');
   });
 });
