@@ -21,6 +21,9 @@ import {
   factureHtml,
   facturesHtml,
   facturesParClient,
+  filtrerFactures,
+  moisAvecFactures,
+  moisFactureLisible,
   recapAnnuelHtml,
   MOYENS_DECLARES,
   nettoyerPrefixe,
@@ -171,26 +174,21 @@ async function enregistrerPdfs(fichiers: { nom: string; html: string }[]): Promi
   return fichiers.length > 1 ? `${fichiers.length} fichiers enregistrés ${ou}.` : telechargements || dossier ? `Fichier enregistré ${ou}.` : undefined;
 }
 
-/**
- * Sans client : « Récupérer toutes mes factures », un PDF par client. Avec un client : toutes ses factures,
- * de la première à la dernière, dans un seul PDF.
- */
+/** Avec un client (sa fiche) : toutes ses factures, de la première à la dernière, dans un seul PDF. */
 export function BoutonToutesFactures({ clientId, nom }: { clientId?: string; nom?: string }) {
   const [occupe, setOccupe] = useState(false);
   const [retour, setRetour] = useState<string>();
   const [erreur, setErreur] = useState<string>();
+  if (!clientId) return <ChoixFactures />;
   const agir = async () => {
     setOccupe(true);
     setErreur(undefined);
     setRetour(undefined);
     try {
       const style = { ...(await factures.style()), police: await policeTitrePdf() };
-      const liste = clientId ? await factures.liste(clientId) : await factures.toutes();
-      const groupes = clientId ? [{ nom: nom || liste[0]?.destinataire.nom || 'Client', factures: liste }] : facturesParClient(liste);
-      const fichiers = groupes
-        .filter((g) => g.factures.length)
-        .map((g) => ({ nom: nomFichierFacturesClient(g.nom), html: facturesHtml(g.factures, style, `Factures ${g.nom}`) }));
-      const r = await enregistrerPdfs(fichiers);
+      const liste = await factures.liste(clientId);
+      const titre = nom || liste[0]?.destinataire.nom || 'Client';
+      const r = await enregistrerPdfs(liste.length ? [{ nom: nomFichierFacturesClient(titre), html: facturesHtml(liste, style, `Factures ${titre}`) }] : []);
       if (r) setRetour(r);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'PDF non créé');
@@ -200,11 +198,122 @@ export function BoutonToutesFactures({ clientId, nom }: { clientId?: string; nom
   };
   return (
     <View style={{ gap: 2, alignItems: 'flex-start' }}>
-      <Bouton variante="secondaire" libelle={clientId ? 'Toutes ses factures (un seul PDF)' : 'Récupérer toutes mes factures'} chargement={occupe} onPress={agir} />
-      {!clientId && (
+      <Bouton variante="secondaire" libelle="Toutes ses factures (un seul PDF)" chargement={occupe} onPress={agir} />
+      {retour && <Texte style={{ fontSize: 13, color: couleurs.vert }}>{retour}</Texte>}
+      {erreur && <Texte style={{ fontSize: 13, color: couleurs.rouge }}>{erreur}</Texte>}
+    </View>
+  );
+}
+
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+/**
+ * Paiements : « Récupérer mes factures ». Le coach choisit le client (ou tous) et le mois (ou tous), puis
+ * télécharge : un PDF pour un client, et pour tous les clients un PDF par client ou un seul PDF (le comptable).
+ */
+function ChoixFactures() {
+  const [ouvert, setOuvert] = useState(false);
+  const [liste, setListe] = useState<Facture[]>();
+  const [client, setClient] = useState<string>();
+  const [mois, setMois] = useState<string>();
+  const [toutEnUn, setToutEnUn] = useState(false);
+  const [occupe, setOccupe] = useState(false);
+  const [retour, setRetour] = useState<string>();
+  const [erreur, setErreur] = useState<string>();
+
+  const ouvrir = async () => {
+    if (ouvert) return setOuvert(false);
+    setErreur(undefined);
+    setRetour(undefined);
+    setOccupe(true);
+    try {
+      setListe(await factures.toutes());
+      setOuvert(true);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'Factures non chargées');
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  const clients = liste ? facturesParClient(liste) : [];
+  const moisDispo = liste ? moisAvecFactures(liste, client) : [];
+  const moisRetenu = mois && moisDispo.includes(mois) ? mois : undefined;
+  const choisies = liste ? filtrerFactures(liste, { client, mois: moisRetenu }) : [];
+  const groupes = facturesParClient(choisies);
+  const unSeulPdf = !!client || toutEnUn || groupes.length <= 1;
+
+  const telecharger = async () => {
+    setOccupe(true);
+    setErreur(undefined);
+    setRetour(undefined);
+    try {
+      const style = { ...(await factures.style()), police: await policeTitrePdf() };
+      const periode = moisRetenu ? moisFactureLisible(moisRetenu) : '';
+      const nommer = (qui?: string) => [qui, periode].filter(Boolean).join(' - ') || 'toutes';
+      const fichiers = unSeulPdf
+        ? [{ nom: nomFichierFacturesClient(nommer(groupes.length === 1 ? groupes[0].nom : undefined)), html: facturesHtml(choisies, style, `Factures ${nommer(groupes.length === 1 ? groupes[0].nom : undefined)}`) }]
+        : groupes.map((g) => ({ nom: nomFichierFacturesClient(nommer(g.nom)), html: facturesHtml(g.factures, style, `Factures ${nommer(g.nom)}`) }));
+      const r = await enregistrerPdfs(choisies.length ? fichiers : []);
+      if (r) setRetour(r);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'PDF non créé');
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: espace(2), alignItems: 'flex-start', alignSelf: 'stretch' }}>
+      <Bouton variante="secondaire" libelle={ouvert ? 'Fermer' : 'Récupérer mes factures'} chargement={occupe && !ouvert} onPress={ouvrir} />
+      {!ouvert && (
         <Texte doux style={{ fontSize: 12 }}>
-          Un PDF par client, avec toutes ses factures.
+          Choisis le client et le mois.
         </Texte>
+      )}
+      {ouvert && liste && (
+        <Carte>
+          {!liste.length ? (
+            <Texte doux>Aucune facture pour le moment.</Texte>
+          ) : (
+            <View style={{ gap: espace(3) }}>
+              <View style={{ gap: espace(1) }}>
+                <Texte style={{ fontWeight: '700' }}>Client</Texte>
+                <Puces>
+                  <Puce libelle="Tous" actif={!client} onPress={() => setClient(undefined)} />
+                  {clients.map((c) => (
+                    <Puce key={c.cle} libelle={c.nom} actif={client === c.cle} onPress={() => setClient(c.cle)} />
+                  ))}
+                </Puces>
+              </View>
+              <View style={{ gap: espace(1) }}>
+                <Texte style={{ fontWeight: '700' }}>Mois</Texte>
+                <Puces>
+                  <Puce libelle="Tous" actif={!moisRetenu} onPress={() => setMois(undefined)} />
+                  {moisDispo.map((m) => (
+                    <Puce key={m} libelle={moisFactureLisible(m)} actif={moisRetenu === m} onPress={() => setMois(m)} />
+                  ))}
+                </Puces>
+              </View>
+              {!client && groupes.length > 1 && (
+                <View style={{ gap: espace(1) }}>
+                  <Texte style={{ fontWeight: '700' }}>Fichiers</Texte>
+                  <Puces>
+                    <Puce libelle="Un PDF par client" actif={!toutEnUn} onPress={() => setToutEnUn(false)} />
+                    <Puce libelle="Tout dans un seul PDF" actif={toutEnUn} onPress={() => setToutEnUn(true)} />
+                  </Puces>
+                </View>
+              )}
+              <Texte doux style={{ fontSize: 13 }}>
+                {pluriel(choisies.length, 'facture')}
+                {!client && groupes.length > 1 ? ` · ${pluriel(groupes.length, 'client')}` : ''}
+                {' · '}
+                {unSeulPdf ? '1 PDF' : `${groupes.length} PDF`}
+              </Texte>
+              <Bouton libelle="Télécharger" desactive={!choisies.length} chargement={occupe} onPress={telecharger} />
+            </View>
+          )}
+        </Carte>
       )}
       {retour && <Texte style={{ fontSize: 13, color: couleurs.vert }}>{retour}</Texte>}
       {erreur && <Texte style={{ fontSize: 13, color: couleurs.rouge }}>{erreur}</Texte>}

@@ -3,11 +3,11 @@
 // versionné) et la liste de courses. Ajout : quand le coach a composé la semaine (onglet Nutrition coach), elle
 // s'affiche en lecture seule et la liste de courses en est tirée.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, Timer, Trash2 } from '@/ui/icones';
+import { Check, ChefHat, ChevronLeft, ChevronRight, FileText, Flame, Leaf, MessageCircle, Minus, Plus, RefreshCw, Replace, Send, ShoppingBasket, SlidersHorizontal, Timer, Trash2 } from '@/ui/icones';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
-import { ActivityIndicator, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { nutrition, type DonneesNutrition } from '@/data/nutrition';
 import { IDS_PAR_TITRE, PHOTOS_RECETTES } from '@/data/nutrition/photos-recettes';
@@ -36,6 +36,7 @@ import {
   total,
   targetNutrition,
   variantOf,
+  versionVegetale,
   weekShift,
   type Meal,
   type Nutrition,
@@ -58,6 +59,7 @@ import {
   type Foyer,
 } from '@/domain/nutrition/courses';
 import { listeCoursesHtml } from '@/domain/nutrition/courses-pdf';
+import { CALORIES, dansLeTemps, dansLesCalories, parMoment, TEMPS, THEMES_RECETTES } from '@/domain/nutrition/themes-recettes';
 import { GOUTS, lireOptionsSemaine, STYLES, type OptionsSemaine } from '@/domain/nutrition/options-semaine';
 import { joursDuPlan, joursDuPlanCoach, periodeSemaine, planRepasHtml } from '@/domain/nutrition/plan-pdf';
 import { ouvrirPdf } from '@/lib/pdf';
@@ -74,6 +76,7 @@ import { roleWeb } from '@/lib/role-web';
 import { BoutonContour, Selecteur } from '../coque';
 import { CaseACocher, Modale, Repliable, Saisie } from '../crm/dossier';
 import { Action, Confirmation, Etat, ts } from '../entrainement/commun';
+import { Puce, Puces } from '../composants';
 import { couleurs, polices } from '../theme';
 import { BatchCooking, SeanceDeLaSemaine } from './batch';
 import { Bloc, choixPortions, doux, Lien, Valeurs } from './commun';
@@ -81,7 +84,6 @@ import { etatA11y } from '@/lib/accessibilite';
 
 const blank = (): Plan => Array.from({ length: 7 }, () => []);
 const SLOTS = Object.entries(slotLabels).map(([cle, libelle]) => ({ cle: cle as Slot, libelle }));
-const CATEGORIES = [{ cle: '', libelle: 'Tous les repas' }, ...Object.entries(mealLabels).map(([cle, libelle]) => ({ cle, libelle }))];
 const CUISINES = [{ cle: '', libelle: 'Toutes les cuisines' }, ...Array.from(new Set(recipes.map((r) => r.cuisineGroup))).sort().map((c) => ({ cle: c, libelle: c }))];
 const REGIMES = [
   { cle: '', libelle: 'Tous' },
@@ -108,7 +110,8 @@ const nomCourt = (i: { foodName?: string; label: string }) => {
 };
 // Et dans l'autre sens, pour retrouver la photo d'une recette (rangée par uuid).
 const UUID_DE = Object.fromEntries(Object.entries(ORIGINE).map(([uuid, cle]) => [cle, uuid]));
-const photoDe = (id: string): number | undefined => PHOTOS_RECETTES[UUID_DE[id]];
+// Les recettes maison CoachGo n'ont pas d'uuid : leur photo est rangée sous leur identifiant.
+const photoDe = (id: string): number | undefined => PHOTOS_RECETTES[UUID_DE[id]] ?? PHOTOS_RECETTES[id];
 // Recette du plan du coach : rangée par uuid, ou retrouvée par son titre pour une copie personnelle.
 const photoPlan = (r: { recetteId: string; titre: string }): number | undefined =>
   PHOTOS_RECETTES[r.recetteId] ?? PHOTOS_RECETTES[IDS_PAR_TITRE[r.titre.trim()]];
@@ -161,10 +164,13 @@ export function Planificateur({
   data,
   vue,
   onVue,
+  onProfil,
 }: {
   data: DonneesNutrition;
   vue: 'recettes' | 'semaine';
   onVue: (s: 'recettes' | 'semaine') => void;
+  /** Ouvre « Mes objectifs », où le client corrige ce qui bloque le calcul. */
+  onProfil?: () => void;
 }) {
   const cible = data.objectifCoach || data.calcul.cible;
   const prefs = data.preferences;
@@ -172,6 +178,8 @@ export function Planificateur({
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [cuisine, setCuisine] = useState('');
+  const [temps, setTemps] = useState('');
+  const [kcal, setKcal] = useState('');
   const [diet, setDiet] = useState('');
   const [rich, setRich] = useState(false);
   const [personal, setPersonal] = useState(true);
@@ -343,21 +351,27 @@ export function Planificateur({
   };
 
   const mois = new Date(`${week}T12:00:00Z`).getUTCMonth() + 1;
-  const options = (r: Recipe) => recipeOptions(r).filter((v) => (!diet || dietFits(v, diet)) && (!rich || proteinRich(v)) && (!personal || compatible(r, v, prefs, mois)));
+  const options = (r: Recipe) =>
+    recipeOptions(r).filter((v) => (!diet || dietFits(v, diet)) && (!rich || proteinRich(v)) && dansLesCalories(v.macros.kcal, kcal) && (!personal || compatible(r, v, prefs, mois)));
   // Le tri des 200 recettes ne sert qu'à l'onglet Recettes : « Ma semaine » s'ouvre sans l'attendre. Chaque recette est
   // évaluée une seule fois (et non à chaque comparaison du tri), ce qui coûtait plusieurs secondes sur téléphone.
   const enRecettes = vue === 'recettes';
-  const list = useMemo(() => {
+  // Tous les filtres sauf le moment du repas : les puces du haut montrent combien chaque moment garde de recettes.
+  const tousMoments = useMemo(() => {
     if (!enRecettes) return [];
     const s = norm(search);
     const lignes: { r: Recipe; score: number }[] = [];
     for (const r of recipes) {
-      if ((category && !r.meals.includes(category)) || (cuisine && r.cuisineGroup !== cuisine) || (s && !texteRecherche(r).includes(s))) continue;
-      const o = recipeOptions(r).filter((v) => (!diet || dietFits(v, diet)) && (!rich || proteinRich(v)) && (!personal || compatible(r, v, prefs, mois)));
+      if ((cuisine && r.cuisineGroup !== cuisine) || !dansLeTemps(r.minutes, temps) || (s && !texteRecherche(r).includes(s))) continue;
+      const o = recipeOptions(r).filter(
+        (v) => (!diet || dietFits(v, diet)) && (!rich || proteinRich(v)) && dansLesCalories(v.macros.kcal, kcal) && (!personal || compatible(r, v, prefs, mois)),
+      );
       if (o.length) lignes.push({ r, score: personal ? Math.max(...o.map((v) => preferred(v, prefs))) : 0 });
     }
     return lignes.sort((a, b) => b.score - a.score).map((l) => l.r);
-  }, [enRecettes, search, category, cuisine, diet, rich, personal, prefs, mois]);
+  }, [enRecettes, search, cuisine, temps, kcal, diet, rich, personal, prefs, mois]);
+  const list = category ? tousMoments.filter((r) => r.meal === category) : tousMoments;
+  const moments = useMemo(() => parMoment(tousMoments), [tousMoments]);
 
   const open = (r: Recipe, v?: string, p = 1, index: number | null = null) => {
     setSwaps(index !== null ? plan[day][index].swaps || [] : !v ? options(r)[0]?.presetSwaps || [] : []);
@@ -429,6 +443,51 @@ export function Planificateur({
     }, [key]);
   const targetN = cible ? targetNutrition(cible) : null;
   const colonnes = width >= 1024 ? 3 : width >= 640 ? 2 : 1;
+  const largeurCarte = Math.min(320, width - 72);
+  const carte = (r: Recipe, largeur?: number) => {
+    const choice = options(r)[0];
+    return (
+      <Pressable
+        key={r.id}
+        accessibilityRole="button"
+        accessibilityLabel={r.name}
+        onPress={() => open(r)}
+        style={(e) => [
+          ts.carte,
+          { borderRadius: 16, padding: 16, gap: 0, ...(largeur ? { width: largeur } : { width: colonnes === 1 ? '100%' : `${100 / colonnes - 2}%`, flexGrow: 1 }) },
+          (e as { hovered?: boolean }).hovered && { borderColor: couleurs.rouge },
+        ]}
+      >
+        {photoDe(r.id) ? (
+          <View style={{ marginBottom: 12, aspectRatio: 16 / 10, width: '100%', borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(195,24,30,0.05)' }}>
+            <Image source={photoDe(r.id)} accessible={false} contentFit="cover" transition={120} style={{ width: '100%', height: '100%' }} />
+          </View>
+        ) : (
+          <View style={{ marginBottom: 12, aspectRatio: 16 / 10, width: '100%', borderRadius: 12, backgroundColor: 'rgba(195,24,30,0.05)', alignItems: 'center', justifyContent: 'center' }}>
+            <ChefHat size={48} color="rgba(195,24,30,0.3)" />
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <View style={{ flexShrink: 1, borderRadius: 999, backgroundColor: 'rgba(195,24,30,0.1)', paddingHorizontal: 8, paddingVertical: 4 }}>
+            <Text style={{ fontFamily: polices.texteGras, fontSize: 12, textTransform: 'uppercase', color: couleurs.rouge }}>{r.cuisine}</Text>
+          </View>
+          <Text style={doux}>{r.minutes || '—'} min</Text>
+        </View>
+        <Text style={[ts.titre, { marginTop: 12, marginBottom: 4 }]}>{r.name}</Text>
+        <Text style={[doux, { marginBottom: 12 }]}>
+          {r.meals.map((m) => mealLabels[m]).join(' · ')}
+          {choice.id !== 'original' || choice.presetSwaps ? ' · ' + choice.label : ''}
+        </Text>
+        <View style={{ marginTop: 'auto' }}>
+          <Valeurs n={choice.macros} />
+          <Text style={[doux, { marginTop: 12 }]}>
+            {r.cuisine}
+            {choice.diet !== 'omnivore' ? ' · ' + (choice.diet === 'vegan' ? 'Vegan' : 'Végétarien') : ''}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
   const duCoach = coachPlan ? planDuCoach(coachPlan) : null;
   const semaineCourses = duCoach ? duCoach.plan : plan;
   const totalDuJour = (i: number) => (coachPlan ? versNutrition(totalJour(coachPlan.jours[i])) : total(plan[i]));
@@ -487,7 +546,10 @@ export function Planificateur({
             <Saisie libelle="Rechercher une recette ou un ingrédient" placeholder="Poulet, porridge, lentilles…" valeur={search} onChange={setSearch} />
             <View style={{ flexDirection: width >= 640 ? 'row' : 'column', gap: 8 }}>
               <View style={{ flex: width >= 640 ? 1 : undefined }}>
-                <Selecteur libelle="Repas" options={CATEGORIES} valeur={category} onChange={setCategory} />
+                <Selecteur libelle="Temps" options={TEMPS} valeur={temps} onChange={setTemps} />
+              </View>
+              <View style={{ flex: width >= 640 ? 1 : undefined }}>
+                <Selecteur libelle="Calories par portion" options={CALORIES} valeur={kcal} onChange={setKcal} />
               </View>
               <View style={{ flex: width >= 640 ? 1 : undefined }}>
                 <Selecteur libelle="Famille de cuisine" options={CUISINES} valeur={cuisine} onChange={setCuisine} />
@@ -530,52 +592,38 @@ export function Planificateur({
             </Repliable>
           </Bloc>
           {(!search.trim() || /batch|cooking|menu/i.test(search)) && <BatchCooking largeur={width} onOuvrirRecette={(r) => open(r)} />}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {list.slice(0, limit).map((r) => {
-              const choice = options(r)[0];
-              return (
-                <Pressable
-                  key={r.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={r.name}
-                  onPress={() => open(r)}
-                  style={(e) => [
-                    ts.carte,
-                    { borderRadius: 16, padding: 16, gap: 0, width: colonnes === 1 ? '100%' : `${100 / colonnes - 2}%`, flexGrow: 1 },
-                    (e as { hovered?: boolean }).hovered && { borderColor: couleurs.rouge },
-                  ]}
-                >
-                  {photoDe(r.id) ? (
-                    <View style={{ marginBottom: 12, aspectRatio: 16 / 10, width: '100%', borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(195,24,30,0.05)' }}>
-                      <Image source={photoDe(r.id)} accessible={false} contentFit="cover" transition={120} style={{ width: '100%', height: '100%' }} />
-                    </View>
-                  ) : (
-                    <View style={{ marginBottom: 12, aspectRatio: 16 / 10, width: '100%', borderRadius: 12, backgroundColor: 'rgba(195,24,30,0.05)', alignItems: 'center', justifyContent: 'center' }}>
-                      <ChefHat size={48} color="rgba(195,24,30,0.3)" />
-                    </View>
-                  )}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <View style={{ flexShrink: 1, borderRadius: 999, backgroundColor: 'rgba(195,24,30,0.1)', paddingHorizontal: 8, paddingVertical: 4 }}>
-                      <Text style={{ fontFamily: polices.texteGras, fontSize: 12, textTransform: 'uppercase', color: couleurs.rouge }}>{r.cuisine}</Text>
-                    </View>
-                    <Text style={doux}>{r.minutes || '—'} min</Text>
-                  </View>
-                  <Text style={[ts.titre, { marginTop: 12, marginBottom: 4 }]}>{r.name}</Text>
-                  <Text style={[doux, { marginBottom: 12 }]}>
-                    {r.meals.map((m) => mealLabels[m]).join(' · ')}
-                    {choice.id !== 'original' || choice.presetSwaps ? ' · ' + choice.label : ''}
-                  </Text>
-                  <View style={{ marginTop: 'auto' }}>
-                    <Valeurs n={choice.macros} />
-                    <Text style={[doux, { marginTop: 12 }]}>
-                      {r.cuisine}
-                      {choice.diet !== 'omnivore' ? ' · ' + (choice.diet === 'vegan' ? 'Vegan' : 'Végétarien') : ''}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+          {moments.length > 1 && (
+            <Puces>
+              <Puce libelle={`Tout · ${tousMoments.length}`} actif={!category} onPress={() => setCategory('')} />
+              {moments.map((g) => (
+                <Puce
+                  key={g.theme.cle}
+                  libelle={`${g.theme.nom} · ${g.recettes.length}`}
+                  actif={category === g.theme.cle}
+                  onPress={() => {
+                    setCategory(category === g.theme.cle ? '' : g.theme.cle);
+                    setLimit(24);
+                  }}
+                />
+              ))}
+            </Puces>
+          )}
+          {category || moments.length < 2 ? (
+            <View style={{ gap: 12 }}>
+              {category && <EnTeteMoment cle={category} nombre={list.length} />}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{list.slice(0, limit).map((r) => carte(r))}</View>
+            </View>
+          ) : (
+            // Comme les newsletters : un moment du repas par rangée qui défile ; « Tout voir » ouvre la grille du moment.
+            moments.map((g) => (
+              <View key={g.theme.cle} style={{ gap: 12 }}>
+                <EnTeteMoment cle={g.theme.cle} nombre={g.recettes.length} onToutVoir={g.recettes.length > PAR_RANGEE ? () => setCategory(g.theme.cle) : undefined} />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 16 }}>
+                  {g.recettes.slice(0, PAR_RANGEE).map((r) => carte(r, largeurCarte))}
+                </ScrollView>
+              </View>
+            ))
+          )}
           {!list.length && (
             <Bloc>
               <Text style={ts.texte}>
@@ -583,7 +631,7 @@ export function Planificateur({
               </Text>
             </Bloc>
           )}
-          {list.length > limit && <Action variante="contour" libelle={`Voir plus de recettes (${list.length - limit} restantes)`} onPress={() => setLimit(limit + 24)} />}
+          {(category || moments.length < 2) && list.length > limit && <Action variante="contour" libelle={`Voir plus de recettes (${list.length - limit} restantes)`} onPress={() => setLimit(limit + 24)} />}
         </>
       ) : (
         <>
@@ -616,10 +664,14 @@ export function Planificateur({
                   <Action icone={RefreshCw} variante="contour" nom="Actualiser le planning" desactive={loading || busy} onPress={actualiser} />
                 </View>
                 {!cible && (
-                  <Text style={doux}>
-                    Enregistre ton profil ou demande des objectifs au coach pour activer la proposition automatique. Tu peux choisir tes recettes
-                    manuellement.
-                  </Text>
+                  <>
+                    <Text style={doux}>
+                      {data.enregistre && data.calcul.raison
+                        ? `La proposition automatique a besoin de tes calories du jour, et elles ne sont pas calculées : ${data.calcul.raison} Corrige-le dans Mes objectifs ou demande des objectifs au coach. Tu peux aussi choisir tes recettes manuellement.`
+                        : 'Enregistre ton profil ou demande des objectifs au coach pour activer la proposition automatique. Tu peux choisir tes recettes manuellement.'}
+                    </Text>
+                    {onProfil && <Action icone={SlidersHorizontal} variante="contour" libelle="Ouvrir Mes objectifs" desactive={busy} onPress={onProfil} />}
+                  </>
                 )}
                 <Text style={doux}>
                   La proposition utilise les préférences enregistrées et {prefs.repas} repas par jour. Les totaux restent estimés et peuvent être ajustés.
@@ -689,6 +741,7 @@ export function Planificateur({
                   : plan[day].map((m, index) => {
                       const r = recipes.find((x) => x.id === m.recipeId)!;
                       const mv = variantOf(m)!;
+                      const vegetale = versionVegetale(r, m, mv);
                       return (
                         <Bloc key={index}>
                           <Pressable accessibilityRole="button" accessibilityLabel={'Voir ' + r.name} onPress={() => open(r, m.variantId, m.portions, index)}>
@@ -701,6 +754,7 @@ export function Planificateur({
                                 {m.slot === 'lunch' && day > 0 && plan[day - 1].some((x) => x.slot === 'dinner' && x.recipeId === m.recipeId) ? ' · restes d’hier soir' : ''}
                               </Text>
                               <Text style={[ts.titre, { marginTop: 4 }]}>{r.name}</Text>
+                              {!!vegetale && <Text style={[doux, { marginTop: 4, color: couleurs.texte, fontFamily: polices.texteGras }]}>{vegetale}</Text>}
                               {m.slot === 'dinner' && day < 6 && plan[day + 1].some((x) => x.slot === 'lunch' && x.recipeId === m.recipeId) && (
                                 <Text style={[doux, { marginTop: 4, color: couleurs.texte }]}>Cuisine-le en double : les restes font ton déjeuner de demain.</Text>
                               )}
@@ -1017,7 +1071,11 @@ export function Planificateur({
             {selected.source ? (
               <Lien url={selected.source} icone>{`Source et avis · ${selected.sourceName}`}</Lien>
             ) : (
-              <Text style={doux}>Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.</Text>
+              <Text style={doux}>
+                {selected.guidePage
+                  ? `Recette du guide Nutrition sportive végétale (page ${selected.guidePage}) : calories et macros du guide.`
+                  : 'Recette maison CoachGo : calories et macros calculées avec la table Ciqual 2025.'}
+              </Text>
             )}
           </View>
           <Text style={doux}>
@@ -1400,6 +1458,31 @@ function OptionsDeLaSemaine({ opts, repas, sans, onChange }: { opts: OptionsSema
           ? `Régimes pris en compte : ${regimes.join(', ')}. Repérés dans les ingrédients, un repère et pas une certification.`
           : 'Sans gluten, sans lactose, pauvre en FODMAP… : à choisir dans Mes objectifs.'}
       </Text>
+    </View>
+  );
+}
+
+/** Recettes montrées par rangée avant « Tout voir ». */
+const PAR_RANGEE = 12;
+
+/** En-tête d'un moment du repas, comme celui des catégories de newsletters : filet de couleur, nom, accroche, nombre. */
+function EnTeteMoment({ cle, nombre, onToutVoir }: { cle: string; nombre: number; onToutVoir?: () => void }) {
+  const t = THEMES_RECETTES.find((x) => x.cle === cle);
+  if (!t) return null;
+  return (
+    <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: t.couleur }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontFamily: polices.texteGras, fontSize: 18, color: couleurs.texte }}>{t.nom}</Text>
+        <Text style={doux}>{t.accroche}</Text>
+      </View>
+      {onToutVoir ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Voir les ${nombre} recettes : ${t.nom}`} onPress={onToutVoir} hitSlop={8}>
+          <Text style={{ fontFamily: polices.texteGras, fontSize: 14, color: t.couleur }}>Tout voir · {nombre}</Text>
+        </Pressable>
+      ) : (
+        <Text style={{ fontFamily: polices.texteGras, fontSize: 15, color: t.couleur }}>{nombre}</Text>
+      )}
     </View>
   );
 }

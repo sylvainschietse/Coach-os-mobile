@@ -25,7 +25,7 @@ import { useCharger, useRechargerSur } from '@/lib/useCharger';
 
 import { couleurs, polices } from '../theme';
 import { Action, Ligne, TexteLong, ts } from './commun';
-import { AllureReelle, AllureVma } from './allure-vma';
+import { AllureReelle, AllureVma, ZoneCardio } from './allure-vma';
 import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
 import { chronoDeLigne, distancePrevue, dureePrevue, resumeChronoCourse } from '@/domain/semaine-programme';
@@ -583,6 +583,7 @@ function LigneSaisie({
       <TexteLong texte={l.consignes} style={{ fontSize: 13, color: couleurs.texteDoux }} />
       <CetteSemaine ligne={l} />
       <AllureVma texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
+      <ZoneCardio texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
       <View style={{ marginTop: 6 }}>
         <SurTaMachine exercice={l.exercice} marques={marques} />
       </View>

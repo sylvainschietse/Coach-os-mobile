@@ -52,7 +52,7 @@ import { vibrer } from '@/lib/vibrer';
 import { DefilementClavier } from '../clavier';
 import { couleurs, nuit, polices } from '../theme';
 import { champsSaisie, clavier, DIFFICULTES, ecrit, invalide, proposition, sale, seriesDuBrouillon, validerSeries, vide, type Brouillon, type Enregistrement } from './seance-log';
-import { AllureReelle, AllureVma } from './allure-vma';
+import { AllureReelle, AllureVma, ZoneCardio } from './allure-vma';
 import { RemplirAvecMontre } from './montre-course';
 import { CetteSemaine, semaineDe } from './cette-semaine';
 import { chronoDeLigne, dureePrevue, resumeChronoCourse } from '@/domain/semaine-programme';
@@ -593,6 +593,7 @@ function CarteExercice({
         {!!l.consignes?.trim() && <Text style={[styles.doux, { color: nuit.texteTertiaire }]}>{l.consignes.trim()}</Text>}
         <CetteSemaine ligne={l} sombre />
         <AllureVma sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
+        <ZoneCardio sombre texte={`${semaineDe(l)} ${l.chargeIntensite ?? ''} ${l.consignes ?? ''}`} />
         <RemplirAvecMontre l={l} dejaRempli={!!d.vals[`${l.id}:1`]?.duree?.trim()} onChanger={onChanger} />
         {chrono && (
           <View style={{ alignSelf: 'flex-start' }}>

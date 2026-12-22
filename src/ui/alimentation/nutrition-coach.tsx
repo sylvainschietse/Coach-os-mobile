@@ -1,5 +1,5 @@
-// Nutrition côté coach. Les recettes sont une partie de l'onglet Programmes (avec celles des clients et l'analyse d'une
-// photo d'assiette) ; le suivi alimentaire d'un client se fait dans sa fiche, rubrique Nutrition.
+// Nutrition côté coach. L'onglet Nutrition réunit les recettes (avec celles des clients et l'analyse d'une photo
+// d'assiette) ; le suivi alimentaire d'un client se fait dans sa fiche, rubrique Nutrition.
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -10,7 +10,7 @@ import { AnalyseAssiette } from './analyse-assiette';
 import { BanqueRecettes } from './recettes';
 import { RecettesClients } from './recettes-clients';
 
-/** Programmes › Recettes : mes recettes, puis celles de mes clients ; l'analyse d'une photo s'ouvre sur demande. */
+/** Onglet Nutrition : mes recettes, puis celles de mes clients ; l'analyse d'une photo s'ouvre sur demande. */
 export function RecettesCoach({ coachId }: { coachId: string }) {
   const [photo, setPhoto] = useState(false);
   return (

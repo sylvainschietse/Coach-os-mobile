@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { facturesDeLAnnee, facturesHtml, facturesParClient, recapAnnuelHtml, type Facture } from '@/domain/factures';
+import { facturesDeLAnnee, facturesHtml, facturesParClient, filtrerFactures, moisAvecFactures, moisDeFacture, moisFactureLisible, recapAnnuelHtml, type Facture } from '@/domain/factures';
 import { emailFacture, messageWhatsAppFacture, nomFichierFacture, nomFichierFacturesClient, prenomEmetteur } from '@/domain/factures-envoi';
 
 const f: Facture = {
@@ -85,5 +85,32 @@ describe('récapitulatif annuel', () => {
     expect(html).toContain('520 €');
     expect(html).toContain('Fait le 05/01/2027');
     expect(html).not.toContain('>A<');
+  });
+});
+
+describe('choisir les factures à récupérer', () => {
+  const angeloOct = { ...f, id: 'a1', clientId: 'angelo' };
+  const angeloNov = { ...f, id: 'a2', clientId: 'angelo', numero: 'YC254', date: '2026-12-02', objet: 'Abonnement 11/2026 · Hybride complet' };
+  const helene = { ...f, id: 'h1', clientId: 'helene', destinataire: { nom: 'Hélène Louvel' }, date: '2026-12-05', objet: 'Pack 10 séances' };
+  const toutes = [angeloOct, angeloNov, helene];
+
+  it('retrouve le mois couvert par la facture', () => {
+    expect(moisDeFacture(angeloOct)).toBe('2026-10');
+    expect(moisDeFacture(angeloNov)).toBe('2026-11');
+    expect(moisDeFacture({ objet: 'Séances de Décembre 2026', date: '2027-01-03' })).toBe('2026-12');
+    expect(moisDeFacture(helene)).toBe('2026-12');
+    expect(moisFactureLisible('2026-10')).toBe('octobre 2026');
+  });
+
+  it('liste les mois, du plus récent au plus ancien, selon le client', () => {
+    expect(moisAvecFactures(toutes)).toEqual(['2026-12', '2026-11', '2026-10']);
+    expect(moisAvecFactures(toutes, 'angelo')).toEqual(['2026-11', '2026-10']);
+  });
+
+  it('filtre par client et par mois', () => {
+    expect(filtrerFactures(toutes, {}).length).toBe(3);
+    expect(filtrerFactures(toutes, { client: 'angelo' }).map((x) => x.id)).toEqual(['a1', 'a2']);
+    expect(filtrerFactures(toutes, { mois: '2026-12' }).map((x) => x.id)).toEqual(['h1']);
+    expect(filtrerFactures(toutes, { client: 'angelo', mois: '2026-10' }).map((x) => x.id)).toEqual(['a1']);
   });
 });

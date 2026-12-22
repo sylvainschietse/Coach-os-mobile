@@ -235,12 +235,49 @@ export function facturesHtml(liste: Facture[], style: Parameters<typeof factureH
 export function facturesParClient(liste: Facture[]): { cle: string; nom: string; factures: Facture[] }[] {
   const groupes = new Map<string, { cle: string; nom: string; factures: Facture[] }>();
   for (const f of liste) {
-    const cle = f.clientId ?? f.destinataire.nom;
+    const cle = cleClient(f);
     const g = groupes.get(cle) ?? { cle, nom: f.destinataire.nom, factures: [] };
     g.factures.push(f);
     groupes.set(cle, g);
   }
   return [...groupes.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/**
+ * Le mois que couvre la facture (AAAA-MM) : celui que nomme l'objet (« Abonnement 11/2026 », « Séances d'octobre 2026 »),
+ * sinon le mois de la date de facture. Une facture des séances d'octobre faite le 9 novembre compte pour octobre.
+ */
+export function moisDeFacture(f: Pick<Facture, 'objet' | 'date'>): string {
+  const chiffres = f.objet.match(/(?:^|[^\d])(0?[1-9]|1[0-2])\/(20\d\d)(?!\d)/);
+  if (chiffres) return `${chiffres[2]}-${chiffres[1].padStart(2, '0')}`;
+  const objet = f.objet.toLowerCase().normalize('NFC');
+  for (let i = 0; i < 12; i++) {
+    const m = objet.match(new RegExp(`(?:^|[^a-zà-ÿ])${MOIS_FR[i]}\\s+(20\\d\\d)(?!\\d)`));
+    if (m) return `${m[1]}-${String(i + 1).padStart(2, '0')}`;
+  }
+  return f.date.slice(0, 7);
+}
+
+/** « 2026-10 » → « octobre 2026 ». */
+export function moisFactureLisible(mois: string): string {
+  const [a, m] = mois.split('-').map(Number);
+  return `${MOIS_FR[m - 1] ?? ''} ${a}`.trim();
+}
+
+/** Les mois qui ont au moins une facture (selon le client choisi), du plus récent au plus ancien. */
+export function moisAvecFactures(liste: Facture[], client?: string): string[] {
+  const mois = new Set(liste.filter((f) => !client || cleClient(f) === client).map(moisDeFacture));
+  return [...mois].sort((a, b) => b.localeCompare(a));
+}
+
+/** Le client d'une facture : sa fiche, ou à défaut le nom écrit sur la facture. */
+export const cleClient = (f: Facture) => f.clientId ?? f.destinataire.nom;
+
+/** Les factures d'un client et/ou d'un mois ; sans choix, toutes. */
+export function filtrerFactures(liste: Facture[], choix: { client?: string; mois?: string }): Facture[] {
+  return liste.filter((f) => (!choix.client || cleClient(f) === choix.client) && (!choix.mois || moisDeFacture(f) === choix.mois));
 }
 
 /** Factures réglées pendant l'année civile (date de paiement, ou de facture si elle n'est pas notée), offertes exclues. */

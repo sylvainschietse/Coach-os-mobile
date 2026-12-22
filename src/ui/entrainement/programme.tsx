@@ -1,6 +1,6 @@
 // AirtableProgramme.tsx d'origine (C10) : en-tête du programme, actions, badges, adaptation d'une référence publique,
 // descriptif (répartition des séances, matériel, consignes) et « Séances type de la semaine ».
-import { ArrowLeft, ChevronRight } from '@/ui/icones';
+import { ArrowLeft, ChevronRight, Share2 } from '@/ui/icones';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -38,6 +38,8 @@ export function DetailProgramme({
   const [message, setMessage] = useState('');
   const [reprise, setReprise] = useState(false);
   const [attribution, setAttribution] = useState(false);
+  const [partage, setPartage] = useState(false);
+  const [erreurPartage, setErreurPartage] = useState('');
 
   const charger = useCallback(
     () =>
@@ -126,6 +128,50 @@ export function DetailProgramme({
       <View style={{ marginTop: 8 }}>
         <Etat message={message} />
       </View>
+      {!p.clientId && (
+        <View style={[ts.carte, { marginTop: 12, maxWidth: 768, padding: 14, gap: 8 }]}>
+          {p.copieAuteur ? (
+            <Text style={ts.texte}>
+              <Text style={{ fontFamily: polices.texteMoyen }}>Copie du programme de {p.copieAuteur}. </Text>
+              Elle est à toi : modifie-la librement. Elle reste privée et ne peut pas être repartagée.
+            </Text>
+          ) : (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Share2 size={16} color={couleurs.texte} />
+                <Text style={[ts.texte, { flex: 1, fontFamily: polices.texteMoyen }]}>
+                  {p.partage ? 'Partagé avec les autres coachs' : 'Privé : toi seul le vois'}
+                </Text>
+                <Action
+                  petit
+                  variante={p.partage ? 'contour' : 'plein'}
+                  libelle={p.partage ? 'Garder pour moi' : 'Partager avec les coachs'}
+                  chargement={partage}
+                  onPress={async () => {
+                    setPartage(true);
+                    setErreurPartage('');
+                    try {
+                      await entrainement.partagerProgramme(id, !p.partage);
+                      setMessage(p.partage ? 'Programme repassé en privé.' : 'Programme partagé : les autres coachs peuvent le consulter et le copier.');
+                      await charger();
+                    } catch (e) {
+                      setErreurPartage(e instanceof Error ? e.message : 'Action impossible');
+                    } finally {
+                      setPartage(false);
+                    }
+                  }}
+                />
+              </View>
+              <Text style={ts.doux}>
+                {p.partage
+                  ? 'Les autres coachs le voient en lecture seule et peuvent en faire une copie chez eux. Ton original ne change jamais.'
+                  : 'Partagé, il apparaît dans « Programmes des coachs » chez les autres coachs, en lecture seule.'}
+              </Text>
+              <Etat erreur={erreurPartage} />
+            </>
+          )}
+        </View>
+      )}
 
       <Ligne style={{ marginTop: 12, gap: 6 }}>
         {p.objectif && <Puce libelle={p.objectif} variante="accent" />}

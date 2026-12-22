@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, Platform, Pressable, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { envoyerEnAttente } from '@/data/file-envoi';
 import { SessionProvider, useSession } from '@/data/session';
@@ -66,6 +67,8 @@ function Navigation() {
         <Stack.Screen name="client/tuto" options={{ headerShown: false, title: 'Tuto' }} />
         <Stack.Screen name="client/notifications" options={{ title: 'Mes notifications' }} />
         <Stack.Screen name="coach/index" options={{ headerShown: false, title: 'CoachGo' }} />
+        <Stack.Screen name="coach/aide" options={{ title: 'Aide' }} />
+        <Stack.Screen name="coach/tuto" options={{ headerShown: false, title: 'Tuto' }} />
         <Stack.Screen name="coach/client/[id]" options={{ title: 'Suivi' }} />
         <Stack.Screen name="coach/contact/[id]" options={{ title: 'Fiche contact' }} />
         <Stack.Screen name="coach/seance/[id]" options={{ title: 'Séance' }} />
@@ -152,9 +155,12 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <Navigation />
-    </SessionProvider>
+    // Le glisser-déposer de l'agenda du client a besoin de cette racine.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SessionProvider>
+        <StatusBar style="light" />
+        <Navigation />
+      </SessionProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { adresseTuto, ASTUCES, dureeTuto, ranger, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
+import { adresseTuto, ASTUCES, parRubrique, BIEN_DEMARRER, dureeTuto, pourRole, prochaineEtape, ranger, TUTOS_COACH_PAR_DEFAUT, TUTOS_PAR_DEFAUT, tutoSuivant, type Tuto } from '../src/domain/tutos';
 
 const t = (id: string, ordre: number): Tuto => ({ id, ordre, titre: id, explication: '', dureeSecondes: 30, video: `${id}.mp4`, pour: 'tous' });
 
@@ -34,9 +34,36 @@ describe('tutos de la rubrique Aide', () => {
     expect(tutoSuivant(l, 'z')).toBeNull();
   });
 
-  it('les 8 tutos livrés sont rangés et chaque bulle mène à un tuto qui existe', () => {
-    expect(ranger(TUTOS_PAR_DEFAUT)).toHaveLength(8);
+  it('les tutos client livrés sont rangés, chacun dans sa rubrique, et chaque bulle mène à un tuto qui existe', () => {
+    expect(ranger(TUTOS_PAR_DEFAUT)).toHaveLength(TUTOS_PAR_DEFAUT.length);
+    expect(TUTOS_PAR_DEFAUT.length).toBeGreaterThanOrEqual(18);
+    expect(TUTOS_PAR_DEFAUT.every((x) => x.rubrique && x.pour !== 'coach')).toBe(true);
+    expect(parRubrique(ranger(TUTOS_PAR_DEFAUT)).map((g) => g.rubrique)).toEqual(['Démarrer', 'Entraînement', 'Progrès', 'Nutrition']);
     const ids = new Set(TUTOS_PAR_DEFAUT.map((x) => x.id));
     for (const a of Object.values(ASTUCES)) if (a.tuto) expect(ids.has(a.tuto)).toBe(true);
+  });
+
+  it('le coach ne voit que ses tutos, le client que les siens', () => {
+    const l = [t('a', 1), { ...t('c', 101), pour: 'coach' as const }, { ...t('n', 2), pour: 'nutrition' as const }];
+    expect(pourRole(l, 'coach').map((x) => x.id)).toEqual(['c']);
+    expect(pourRole(l, 'client').map((x) => x.id)).toEqual(['a', 'n']);
+  });
+
+  it('« Bien démarrer » : 5 étapes livrées, dans l’ordre, la suivante est la première pas faite', () => {
+    expect(ranger(TUTOS_COACH_PAR_DEFAUT).slice(0, 5).map((x) => x.id)).toEqual([...BIEN_DEMARRER]);
+    expect(TUTOS_COACH_PAR_DEFAUT.every((x) => x.pour === 'coach')).toBe(true);
+    expect(prochaineEtape(new Set())).toBe('coach-tour');
+    expect(prochaineEtape(new Set(['coach-tour', 'coach-offres']))).toBe('coach-profil');
+    expect(prochaineEtape(new Set(BIEN_DEMARRER))).toBeNull();
+  });
+
+  it('les tutos par rubrique du coach : tous rangés, chacun avec sa rubrique, regroupés dans l’ordre', () => {
+    const autres = ranger(TUTOS_COACH_PAR_DEFAUT).filter((x) => !(BIEN_DEMARRER as readonly string[]).includes(x.id));
+    expect(autres.length).toBeGreaterThanOrEqual(29);
+    expect(autres.every((x) => x.rubrique && x.video.endsWith('.mp4'))).toBe(true);
+    const groupes = parRubrique(autres).map((g) => g.rubrique);
+    expect(new Set(groupes).size).toBe(groupes.length);
+    expect(groupes.slice(0, 3)).toEqual(['Agenda', 'Séance', 'Prospects']);
+    expect(parRubrique([t('x', 1)])[0].rubrique).toBe('Autres tutos');
   });
 });

@@ -3,21 +3,23 @@
 // séances que le client a notées.
 import { ChevronLeft, ChevronRight } from '@/ui/icones';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { activites } from '@/data/activites';
 import { entrainement } from '@/data/entrainement';
 import { aujourdhuiParis } from '@/domain/entrainement';
 import { depuisLeDebut, exercicesDeLaPeriode, forceSurPeriode, chargeEtReps, meilleurRm, phraseProgres, serieForce, signeForce, type PointForce, type SerieForce } from '@/domain/force';
 import { formaterNombre } from '@/domain/suivi';
+import { suggestionsExercices } from '@/domain/recherche-exercices';
 import { courbesExercices } from '@/domain/suivi-entrainement';
 import { dateCourte, decaler, fenetre, PERIODES, peutAvancer, type Periode } from '@/domain/suivi-periode';
 import { etatA11y } from '@/lib/accessibilite';
 import { useCharger } from '@/lib/useCharger';
 
-import { Carte, Chargement, Erreur, Puce, SousTitre, Texte } from '../composants';
+import { Carte, Chargement, Erreur, SousTitre, Texte } from '../composants';
 import { couleurs, espace, polices, univers } from '../theme';
 import { Courbe } from './courbe';
+import { SelecteurExercice, useConsultations } from './selecteur-exercice';
 
 const BLEU = univers.bleu;
 /** Pas de « Jour » ici : une courbe d'un seul jour ne montre rien. */
@@ -43,6 +45,7 @@ export function MaForce({ clientId, pourCoach }: { clientId: string; pourCoach?:
   const [periode, setPeriode] = useState<Periode>('mois');
   const [ancre, setAncre] = useState(aujourdhui);
   const [choix, setChoix] = useState<string>();
+  const { consultations, noter } = useConsultations(`${pourCoach ? 'coach' : 'moi'}-${clientId}`);
   /** Pour un exercice chargé : la charge soulevée, ou le max estimé (1RM) qu'on en déduit. */
   const [vue, setVue] = useState<'charge' | 'rm'>('charge');
   const f = useMemo(() => fenetre(periode, ancre), [periode, ancre]);
@@ -63,7 +66,9 @@ export function MaForce({ clientId, pourCoach }: { clientId: string; pourCoach?:
     );
 
   const series = exercicesDeLaPeriode(donnee, f.debut, f.fin);
-  const serie = series.find((s) => s.exerciceId === choix) ?? series[0];
+  // Sans choix, on ouvre sur l'exercice le plus regardé (au début, le premier de la liste, comme avant).
+  const premier = suggestionsExercices(series, consultations ?? {}, 1)[0];
+  const serie = series.find((s) => s.exerciceId === (choix ?? premier?.exerciceId)) ?? series[0];
   const avecRm = serie.mesure === 'charge' && serie.points.some((p) => p.rm !== undefined);
   const enRm = avecRm && vue === 'rm';
   // En max estimé, la courbe suit le 1RM du jour au lieu de la charge.
@@ -129,14 +134,17 @@ export function MaForce({ clientId, pourCoach }: { clientId: string; pourCoach?:
         </Pressable>
       </View>
 
-      {/* Une seule ligne d'exercices qu'on fait défiler : la courbe reste visible sans descendre. */}
-      {series.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace(2), paddingRight: espace(4) }} style={{ marginRight: -espace(4) }}>
-          {series.map((s) => (
-            <Puce key={s.exerciceId} libelle={s.nom} actif={s.exerciceId === serie.exerciceId} onPress={() => setChoix(s.exerciceId)} />
-          ))}
-        </ScrollView>
-      )}
+      {/* Une recherche et les exercices les plus regardés : plus besoin de faire défiler la liste un par un. */}
+      <SelecteurExercice
+        exercices={series}
+        actif={serie.exerciceId}
+        consultations={consultations ?? {}}
+        prenom={prenom}
+        onChoisir={(id) => {
+          setChoix(id);
+          noter(id);
+        }}
+      />
 
       <Carte>
         <Text style={styles.nom}>{serie.nom}</Text>

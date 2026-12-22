@@ -130,6 +130,7 @@ type Ligne = {
   videos_mois: number;
   seances: number;
   essai_jours: number;
+  guide_vegetal?: boolean | null;
   active: boolean;
   conseil: boolean | null;
   ordre: number;
@@ -137,7 +138,7 @@ type Ligne = {
   stripe_prix_cle: string | null;
 };
 export const CHAMPS_OFFRE =
-  'id, modele, nom, accroche, prix, periodicite, acces_appli, nutrition, messagerie, videos_mois, seances, essai_jours, active, conseil, ordre, stripe_prix, stripe_prix_cle';
+  'id, modele, nom, accroche, prix, periodicite, acces_appli, nutrition, messagerie, videos_mois, seances, essai_jours, guide_vegetal, active, conseil, ordre, stripe_prix, stripe_prix_cle';
 
 export function versOffre(l: Ligne): Offre {
   const prix = Number(l.prix);
@@ -154,6 +155,7 @@ export function versOffre(l: Ligne): Offre {
     videosMois: l.videos_mois,
     seances: l.seances,
     essaiJours: l.essai_jours,
+    guide: !!l.guide_vegetal,
     active: l.active,
     conseil: !!l.conseil,
     ordre: l.ordre,
@@ -174,6 +176,7 @@ const versLigne = (o: SaisieOffre) => ({
   videos_mois: o.videosMois,
   seances: o.seances,
   essai_jours: o.essaiJours,
+  guide_vegetal: !!o.guide,
   active: o.active,
   conseil: o.active && o.conseil,
 });

@@ -127,6 +127,11 @@ export interface ContexteRappels {
   prenom: string;
   /** Séances du programme avec un jour prévu (AAAA-MM-JJ). */
   seances: { id: string; titre: string; datePrevue?: string; derniereRealisation?: string }[];
+  /**
+   * Séances que le client a placées lui-même dans son agenda (créneaux « Prévue » du cycle actif). Avec une heure,
+   * le rappel part 1 h avant ; sans heure, à 8 h le jour même.
+   */
+  creneaux?: { id: string; seanceId: string; titre: string; date: string; heure?: string }[];
   /** Rendez-vous avec le coach (ISO). */
   rendezVous: { id: string; debut: string; lieu?: string; statut: string }[];
   /** Moments de repas déjà notés aujourd'hui. */
@@ -224,8 +229,24 @@ function tousLesRappels(prefs: PreferencesRappels, c: ContexteRappels): Rappel[]
   const prenom = c.prenom.trim() || 'Toi';
 
   if (prefs.seances) {
+    const creneaux = c.creneaux ?? [];
+    for (const p of creneaux) {
+      if (p.date < aujourdhui || p.date >= fin) continue;
+      const avecHeure = !!p.heure && heureValide(p.heure);
+      rappels.push({
+        id: `creneau-${p.id}-${p.date}-${p.heure ?? ''}`,
+        genre: 'seance',
+        quand: avecHeure ? new Date(aParis(p.date, p.heure!).getTime() - 3600_000) : aParis(p.date, '08:00'),
+        titre: avecHeure ? `${p.titre} à ${p.heure!.replace(':', 'h')}` : 'Séance du jour',
+        corps: avecHeure ? `Ta séance commence dans 1 h. Prêt·e, ${prenom} ? Un imprévu : décale-la dans ton agenda.` : `${p.titre} t’attend aujourd’hui. Prêt·e, ${prenom} ?`,
+        url: '/client?onglet=programme',
+      });
+    }
     for (const s of c.seances) {
       if (!s.datePrevue || s.datePrevue < aujourdhui || s.datePrevue >= fin) continue;
+      // Le client a placé cette séance lui-même dans son agenda cette semaine-là : c'est son créneau qui fait foi.
+      const lundi = lundiDe(s.datePrevue);
+      if (creneaux.some((p) => p.seanceId === s.id && lundiDe(p.date) === lundi)) continue;
       // Déjà faite le jour prévu (ou après) : rien à rappeler.
       if (s.derniereRealisation && aujourdhuiParis(new Date(s.derniereRealisation)) >= s.datePrevue) continue;
       rappels.push({

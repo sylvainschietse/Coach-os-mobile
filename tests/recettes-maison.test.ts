@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import foods from '../src/data/nutrition/recipeFoods.json';
 import { grocery, inSeason, preparationFor, proteinRich, recipes } from '../src/domain/nutrition/recettes';
 
-const maison = recipes.filter((r) => r.id.startsWith('maison-'));
+// Les recettes du guide Nutrition sportive végétale (maison-guide-…) ont leurs propres règles : tests/guide-vegetal.test.ts.
+const maison = recipes.filter((r) => r.id.startsWith('maison-') && !r.id.startsWith('maison-guide-'));
 const produits = (foods as { products: Record<string, unknown> }).products;
 
 describe('recettes maison CoachGo', () => {

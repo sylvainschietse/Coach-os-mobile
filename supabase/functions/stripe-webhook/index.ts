@@ -6,6 +6,7 @@
 // · paiement par une page Stripe terminé → le coach est prévenu sur son téléphone (notification).
 // · passage à une offre supérieure → la différence payée au prorata a sa propre ligne « Payé ».
 // · paiement réussi → ligne « Payé » dans la Gestion du coach (remise notée), et séances créditées (offre avec séances ou pack).
+// · offre avec le guide Nutrition sportive végétale → guide débloqué sur la fiche, et lien de téléchargement envoyé par e-mail (Brevo).
 // Webhook à créer dans Stripe (Développeurs › Webhooks), « Événements sur les comptes connectés » :
 //   <projet>/functions/v1/stripe-webhook
 // Secrets : STRIPE_SECRET_KEY, et STRIPE_CONNECT_WEBHOOK_SECRET (« whsec_… » de ce webhook).
@@ -16,6 +17,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import Stripe from 'npm:stripe@17';
 
 import { droitsOffre, type LigneOffre, statutOuvreAcces } from '../_shared/abonnements.ts';
+import { corpsBrevoGuide, DUREE_LIEN_EMAIL, GUIDE, mailGuide } from '../_shared/guide-vegetal.ts';
 import { lienFiche, prevenirCoach } from '../_shared/prevenir-coach.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '');
@@ -38,8 +40,8 @@ async function ficheDe(abonnementId: string | undefined, clientId?: string): Pro
 
 async function lireOffre(id: string | null | undefined) {
   if (!id) return undefined;
-  const { data } = await admin.from('offres').select('id, coach_id, nom, prix, periodicite, acces_appli, nutrition, videos_mois, seances').eq('id', id).maybeSingle();
-  return (data as (Pick<LigneOffre, 'id' | 'coach_id' | 'nom' | 'prix' | 'periodicite' | 'acces_appli' | 'nutrition' | 'videos_mois' | 'seances'>) | null) ?? undefined;
+  const { data } = await admin.from('offres').select('id, coach_id, nom, prix, periodicite, acces_appli, nutrition, videos_mois, seances, guide_vegetal').eq('id', id).maybeSingle();
+  return (data as (Pick<LigneOffre, 'id' | 'coach_id' | 'nom' | 'prix' | 'periodicite' | 'acces_appli' | 'nutrition' | 'videos_mois' | 'seances' | 'guide_vegetal'>) | null) ?? undefined;
 }
 
 /** Le coach à qui appartient ce compte Stripe ; un événement d'un autre compte est ignoré. */
@@ -158,6 +160,30 @@ async function enregistrerFacture(facture: Stripe.Invoice, compte: Compte) {
   await crediterSeances(fiche, await lireOffre(meta?.offre_id ?? fiche.offre_id), debut, `offre:${mois}`);
 }
 
+/** Guide acheté : débloqué dans l'appli, et lien de téléchargement (7 jours) envoyé tout de suite par e-mail. */
+async function donnerGuide(fiche: Fiche, email: string | null | undefined) {
+  await admin.from('clients').update({ guide_vegetal: true }).eq('id', fiche.id);
+  // L'e-mail ne doit jamais faire échouer le paiement : en cas de souci, le client lit le guide dans l'appli ou le coach le renvoie.
+  try {
+    const cle = Deno.env.get('BREVO_API_KEY');
+    const expediteur = Deno.env.get('EXPEDITEUR_EMAIL');
+    const a = email?.trim();
+    if (!cle || !expediteur || !a) return;
+    const { data: lien } = await admin.storage.from(GUIDE.compartiment).createSignedUrl(GUIDE.fichier, DUREE_LIEN_EMAIL, { download: GUIDE.nomTelechargement });
+    if (!lien?.signedUrl) return console.error('guide-vegetal : PDF absent du compartiment « guides »');
+    const { data: coach } = await admin.from('coachs').select('nom').eq('id', fiche.coach_id).maybeSingle();
+    const corps = corpsBrevoGuide({ email: expediteur, nom: Deno.env.get('EXPEDITEUR_NOM') ?? '' }, { email: a, prenom: fiche.prenom }, mailGuide(fiche.prenom, coach?.nom, lien.signedUrl));
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(corps),
+    });
+    if (!r.ok) console.error('guide-vegetal : Brevo', r.status, await r.text());
+  } catch (e) {
+    console.error('guide-vegetal : e-mail non envoyé', e);
+  }
+}
+
 async function paiementTermine(s: Stripe.Checkout.Session, compte: Compte) {
   const coachId = await coachDuCompte(compte);
   if (compte && !coachId) return;
@@ -170,13 +196,20 @@ async function paiementTermine(s: Stripe.Checkout.Session, compte: Compte) {
   if (!fiche) return;
   // Une seule fois, quand l'argent est là (un paiement différé arrive en deux événements).
   if (offre && s.payment_status !== 'unpaid') {
+    // Guide seul : rien à créer pour le coach, le PDF part tout seul par e-mail.
+    const guideSeul = offre.guide_vegetal && offre.periodicite === 'unique' && !offre.seances;
     await prevenirCoach(
       admin,
       fiche.coach_id,
-      nouveau ? 'Nouveau client payé en ligne' : 'Paiement reçu',
-      nouveau ? `${fiche.prenom} a pris « ${offre.nom} ». Crée son accès à l’appli depuis sa fiche.` : `${fiche.prenom} a payé « ${offre.nom} ».`,
+      nouveau && !guideSeul ? 'Nouveau client payé en ligne' : 'Paiement reçu',
+      guideSeul
+        ? `${fiche.prenom} a acheté « ${offre.nom} ». Le guide lui est envoyé par e-mail.`
+        : nouveau
+          ? `${fiche.prenom} a pris « ${offre.nom} ». Crée son accès à l’appli depuis sa fiche.`
+          : `${fiche.prenom} a payé « ${offre.nom} ».`,
       await lienFiche(admin, fiche.id),
     );
+    if (offre.guide_vegetal) await donnerGuide(fiche, s.customer_details?.email);
   }
 
   if (s.mode === 'subscription' && s.subscription) {

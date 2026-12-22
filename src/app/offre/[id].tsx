@@ -11,7 +11,7 @@ import { ouvrirLien } from '@/lib/ouvrir-lien';
 import { messageErreur, useCharger } from '@/lib/useCharger';
 import { contenuOffre, libellePrix } from '@/domain/offres';
 import { Bouton, Carte, Chargement, Ecran, Erreur, Texte, Titre } from '@/ui/composants';
-import { Check, Clock, Dumbbell, MessageCircle, Users, Utensils, Video, type LucideIcon } from '@/ui/icones';
+import { Check, Clock, Dumbbell, Leaf, MessageCircle, Users, Utensils, Video, type LucideIcon } from '@/ui/icones';
 import { Kicker, LigneAvantage, Marque, SCENE_PROSPECT, SUR_SCENE } from '@/ui/offres/page-prospect';
 import { PhotoCoach } from '@/ui/profil-coach';
 import { couleurs, espacementTitre, nuit, polices, titreSection } from '@/ui/theme';
@@ -59,10 +59,15 @@ export default function OffreParLien() {
         <Carte>
           <Titre>Merci !</Titre>
           <Texte style={{ fontSize: 15 }}>
-            {`Ton paiement pour « ${offre.nom} » est bien reçu. ${coach.nom} est prévenu${
-              unique ? ' et tes séances sont créditées.' : profil?.role === 'client' ? ' et ton accès est à jour.' : ' et va t’envoyer ton accès à l’appli.'
-            }`}
+            {offre.guide && unique && !offre.seances
+              ? `Ton paiement pour « ${offre.nom} » est bien reçu. Le guide part dans ta boîte mail dans quelques minutes : regarde aussi dans les courriers indésirables.`
+              : `Ton paiement pour « ${offre.nom} » est bien reçu. ${coach.nom} est prévenu${
+                  unique ? ' et tes séances sont créditées.' : profil?.role === 'client' ? ' et ton accès est à jour.' : ' et va t’envoyer ton accès à l’appli.'
+                }${offre.guide ? ' Le guide part aussi par e-mail.' : ''}`}
           </Texte>
+          {offre.guide && profil?.role === 'client' && (
+            <Texte doux style={{ fontSize: 14 }}>Tu le retrouves aussi dans l’appli, dans Nutrition.</Texte>
+          )}
           <Texte doux style={{ fontSize: 14 }}>
             Ta facture sera dans l’appli, dans Mon compte › Mes factures.
           </Texte>
@@ -403,6 +408,7 @@ function EnTeteOffre({ nom, accroche, taille }: { nom: string; accroche?: string
 
 /** Une icône par ligne de l'offre, d'après son texte (voir contenuOffre). */
 function iconeDe(ligne: string): LucideIcon {
+  if (/^Guide/.test(ligne)) return Leaf;
   if (/séance/.test(ligne)) return Users;
   if (/appli/.test(ligne)) return Dumbbell;
   if (/Nutrition/.test(ligne)) return Utensils;

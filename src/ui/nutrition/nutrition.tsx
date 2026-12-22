@@ -20,6 +20,7 @@ import { Puce, Puces } from '../composants';
 import { CaloriesDuJour, TuilesDuJour } from '../suivi/calories-jour';
 import { couleurs, polices } from '../theme';
 import { doux, Lien } from './commun';
+import { CarteGuideVegetal } from './guide-vegetal';
 import { InvitationOptionNutrition } from './invitation-option';
 import { PersonnelNutrition } from './personnel';
 import { Planificateur } from './planificateur';
@@ -346,12 +347,14 @@ export function NutritionProfil({ clientId, coach = false, optionNutrition = tru
               enregistrées.
             </Text>
           )}
+          {/* Le guide se vend à part de l'option nutrition : visible aussi quand les recettes sont verrouillées. */}
+          {section === 'recettes' && <CarteGuideVegetal clientId={clientId} coach={coach} prenom={data.nom || undefined} />}
           {verrouillee ? (
             <InvitationOptionNutrition />
           ) : section === 'journal' || section === 'personnelles' ? (
             <PersonnelNutrition key={`${clientId}:${section}`} data={data} vue={section} coach={coach} />
           ) : section !== 'profil' ? (
-            <Planificateur data={data} vue={section} onVue={setSection} />
+            <Planificateur data={data} vue={section} onVue={setSection} onProfil={coach ? undefined : () => setSection('profil')} />
           ) : (
             <>
               {coach && <ReponsesQuestionnaire prefs={data.preferences} nom={data.nom || 'ton client'} enregistre={data.enregistre} />}

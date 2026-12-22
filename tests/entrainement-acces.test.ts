@@ -347,3 +347,38 @@ describe('corbeille', () => {
     expect((await en(ids.userCoach1, 'select count(*)::int as n from public.lignes where id = $1', [ids.ligne])).rows[0].n).toBe(1);
   });
 });
+
+describe('agenda du client : activités hors programme', () => {
+  let course: string;
+
+  it('place une activité hors programme, la rattache au cycle actif et ignore un double envoi', async () => {
+    const p = { sport: 'course', titre: 'Footing au parc', date: jour(1), heure: '07:30', envoiId: 'envoi-libre-01' };
+    course = (await en(ids.userLea, 'select public.planifier_activite($1::jsonb) as id', [JSON.stringify(p)])).rows[0].id as string;
+    expect((await en(ids.userLea, 'select public.planifier_activite($1::jsonb) as id', [JSON.stringify(p)])).rows[0].id).toBe(course);
+    const r = await en(ids.userLea, 'select seance_id, sport, seance_titre, heure, statut, cycle_id from public.planifications where id = $1', [course]);
+    expect(r.rows[0]).toMatchObject({ seance_id: null, sport: 'course', seance_titre: 'Footing au parc', heure: '07:30', statut: 'Prévue' });
+    // Le coach la voit dans le dossier de sa cliente.
+    expect((await en(ids.userCoach1, 'select count(*)::int as n from public.planifications where id = $1', [course])).rows[0].n).toBe(1);
+  });
+
+  it('la déplace, refuse un sport inconnu ou un jour passé, et un autre client ne peut pas y toucher', async () => {
+    await en(ids.userLea, 'select public.planifier_activite($1::jsonb)', [JSON.stringify({ id: course, sport: 'course', date: jour(3), envoiId: 'envoi-libre-02' })]);
+    const r = await en(ids.userLea, 'select date::text as d, heure, seance_titre from public.planifications where id = $1', [course]);
+    expect(r.rows[0]).toMatchObject({ d: jour(3), heure: null, seance_titre: 'Footing au parc' });
+    await expect(
+      en(ids.userLea, 'select public.planifier_activite($1::jsonb)', [JSON.stringify({ sport: 'parapente', date: jour(1), envoiId: 'envoi-libre-03' })]),
+    ).rejects.toThrow(/type d’activité/);
+    await expect(
+      en(ids.userLea, 'select public.planifier_activite($1::jsonb)', [JSON.stringify({ sport: 'yoga', date: jour(-1), envoiId: 'envoi-libre-04' })]),
+    ).rejects.toThrow(/jour à venir/);
+    await expect(
+      en(ids.userThomas, 'select public.planifier_activite($1::jsonb)', [JSON.stringify({ id: course, sport: 'course', date: jour(2), envoiId: 'envoi-libre-05' })]),
+    ).rejects.toThrow(/hors de ton agenda/);
+    await expect(en(ids.userThomas, 'select public.annuler_creneau($1)', [course])).rejects.toThrow(/introuvable/);
+  });
+
+  it('l’annule comme une séance', async () => {
+    await en(ids.userLea, 'select public.annuler_creneau($1)', [course]);
+    expect((await en(ids.userLea, 'select statut from public.planifications where id = $1', [course])).rows[0].statut).toBe('Annulée');
+  });
+});

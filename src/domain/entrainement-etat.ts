@@ -1,8 +1,9 @@
 // Entraînement du lot 3 : ce que les écrans lisent et les règles d'origine, sans base de données.
 // Le mode démo applique ici les mêmes contrôles que les fonctions SQL (activer_cycle, planifier_seance,
 // enregistrer_realisation, mettre_a_la_corbeille) pour qu'un essai sur l'appareil se comporte comme la vraie app.
-import { appliquerCycle, aujourdhuiParis, avancementCycle, jourParis, type StatutCycle } from './entrainement';
+import { ajouterJours, appliquerCycle, aujourdhuiParis, avancementCycle, jourParis, type StatutCycle } from './entrainement';
 import { seanceDeLaSemaine, semaineDuProgramme } from './semaine-programme';
+import type { Sport } from './activites';
 import type { LignePrescription, Programme, Seance, SerieRealisee, Valeurs } from './types';
 
 export type ModeLien = 'Modèle' | 'Copie personnalisée';
@@ -19,6 +20,47 @@ export interface ModeleResume {
   statut?: string;
   nbSeances: number;
   seanceSeule: boolean;
+  /** Visible des autres coachs. */
+  partage?: boolean;
+  /** Copie reçue d'un autre coach : son nom. */
+  copieAuteur?: string;
+}
+
+/** Un programme qu'un autre coach partage : lisible, copiable, jamais modifiable. */
+export interface ProgrammePartage {
+  id: string;
+  titre: string;
+  niveau?: string;
+  objectif?: string;
+  seancesParSemaine?: number;
+  dureeSemaines?: number;
+  environnement?: string;
+  seanceSeule: boolean;
+  nbSeances: number;
+  auteur: string;
+  /** Une copie est déjà dans ma bibliothèque. */
+  dejaCopie: boolean;
+}
+
+/** Aperçu en lecture seule d'un programme partagé : ses séances et leurs exercices. */
+export interface ApercuPartage {
+  id: string;
+  titre: string;
+  niveau?: string;
+  objectif?: string;
+  seancesParSemaine?: number;
+  dureeSemaines?: number;
+  environnement?: string;
+  materiel?: string;
+  consignes?: string;
+  auteur: string;
+  seances: {
+    id: string;
+    titre: string;
+    dominante?: string;
+    dureeMin?: number;
+    exercices: { nom: string; series: number; repetitions?: string; dureeS?: number; bloc?: string }[];
+  }[];
 }
 
 /** Une ligne « J1 · séance » du détail d'un programme. */
@@ -93,14 +135,27 @@ export type StatutCreneau = 'Prévue' | 'Réalisée' | 'Annulée';
 export interface Planification {
   id: string;
   clientId: string;
+  /** Vide pour une activité hors programme placée sans cycle actif. */
   cycleId: string;
+  /** Vide pour une activité hors programme (course, padel…) : son type est alors dans `sport`. */
   seanceId: string;
+  sport?: Sport;
   seanceTitre: string;
   date: string;
   heure?: string;
   statut: StatutCreneau;
   realiseeLe?: string;
   realisationId?: string;
+  envoiId: string;
+}
+
+/** Une activité hors programme à placer (ou déplacer, avec id) dans l'agenda du client. */
+export interface DemandeActivite {
+  id?: string;
+  sport: Sport;
+  titre: string;
+  date: string;
+  heure?: string;
   envoiId: string;
 }
 
@@ -191,6 +246,8 @@ export function bibliotheque(e: Etat, coachId: string): ModeleResume[] {
       statut: p.statut,
       nbSeances: visibles(e, p.id).length,
       seanceSeule: !!p.seanceSeule,
+      partage: !!p.partage,
+      copieAuteur: p.copieAuteur,
     }))
     .sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
 }
@@ -377,6 +434,27 @@ export function planifier(e: Etat, clientId: string, d: DemandeCreneau, jour = a
   return [
     ...e.planifications,
     { id: d.envoiId, clientId, cycleId: c.id, seanceId: s!.id, seanceTitre: s!.titre, date: d.date, heure: d.heure || undefined, statut: 'Prévue', envoiId: d.envoiId },
+  ];
+}
+
+/** planifier_activite : activité hors programme, un jour à venir dans l'année, rattachée au cycle actif s'il y en a un. */
+export function planifierActivite(e: Etat, clientId: string, d: DemandeActivite, jour = aujourdhuiParis()): Planification[] {
+  const deja = e.planifications.find((x) => x.envoiId === d.envoiId && x.clientId === clientId);
+  if (deja) return e.planifications;
+  const ancien = d.id ? (e.planifications.find((x) => x.id === d.id && x.clientId === clientId && !x.seanceId) ?? refus('Activité hors de ton agenda')) : undefined;
+  if (ancien && ancien.statut !== 'Prévue') refus('Cette activité n’est plus prévue');
+  if (!d.sport) refus('Choisis le type d’activité');
+  if (!d.date || d.date < jour || d.date > ajouterJours(jour, 366) || !d.envoiId) refus('Choisis un jour à venir, dans l’année');
+  if (d.heure && !HEURE.test(d.heure)) refus('Heure invalide');
+  const titre = (d.titre.trim() || ancien?.seanceTitre || 'Activité').slice(0, 80);
+  const cycle = e.cycles.filter((c) => c.clientId === clientId && c.statut === 'Actif').sort((a, b) => b.debut.localeCompare(a.debut))[0];
+  if (ancien)
+    return e.planifications.map((x) =>
+      x.id === ancien.id ? { ...x, sport: d.sport, seanceTitre: titre, date: d.date, heure: d.heure || undefined, envoiId: d.envoiId, cycleId: x.cycleId || cycle?.id || '' } : x,
+    );
+  return [
+    ...e.planifications,
+    { id: d.envoiId, clientId, cycleId: cycle?.id ?? '', seanceId: '', sport: d.sport, seanceTitre: titre, date: d.date, heure: d.heure || undefined, statut: 'Prévue', envoiId: d.envoiId },
   ];
 }
 

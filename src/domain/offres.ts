@@ -20,6 +20,8 @@ export interface Offre {
   /** Séances avec le coach : par période pour un abonnement, dans le pack pour un paiement unique. */
   seances: number;
   essaiJours: number;
+  /** Le guide Nutrition sportive végétale (PDF) : débloqué dans l'appli et envoyé par e-mail dès le paiement. */
+  guide?: boolean;
   active: boolean;
   /** L'offre que le coach conseille : badge « Mon conseil » sur la brochure et pour ses clients. Une seule à la fois. */
   conseil: boolean;
@@ -52,7 +54,7 @@ export const PERIODICITES: Record<Periodicite, { libelle: string; suffixe: strin
   mois: { libelle: 'Chaque mois', suffixe: '/ mois', mois: 1 },
   trimestre: { libelle: 'Chaque trimestre', suffixe: '/ trimestre', mois: 3 },
   annee: { libelle: 'Chaque année', suffixe: '/ an', mois: 12 },
-  unique: { libelle: 'En une fois (pack de séances)', suffixe: 'en une fois', mois: 0 },
+  unique: { libelle: 'En une fois (pack de séances ou guide)', suffixe: 'en une fois', mois: 0 },
 };
 
 /** Modèles proposés au coach pour créer une offre en deux appuis ; tout reste modifiable ensuite. */
@@ -143,7 +145,7 @@ export const libellePrix = (o: Pick<Offre, 'prix' | 'periodicite'>, prix = o.pri
 
 /** Ce que l'offre comprend, ligne par ligne, tel que le client le lit. */
 export function contenuOffre(
-  o: Pick<Offre, 'periodicite' | 'accesAppli' | 'nutrition' | 'messagerie' | 'videosMois' | 'seances' | 'essaiJours'>,
+  o: Pick<Offre, 'periodicite' | 'accesAppli' | 'nutrition' | 'messagerie' | 'videosMois' | 'seances' | 'essaiJours' | 'guide'>,
   pour: 'client' | 'coach' = 'client',
 ): string[] {
   const unique = o.periodicite === 'unique';
@@ -156,6 +158,7 @@ export function contenuOffre(
     o.accesAppli ? (coach ? 'Programme et suivi dans l’appli' : 'Ton programme et ton suivi dans l’appli') : '',
     o.accesAppli ? (o.nutrition ? 'Nutrition complète : recettes, plan de repas, photo d’assiette' : coach ? 'Nutrition : macros' : 'Nutrition : tes macros') : '',
     o.messagerie ? `Messagerie ${avec}` : '',
+    o.guide ? `${GUIDE_VEGETAL.titre} (PDF, ${GUIDE_VEGETAL.pages} pages, ${GUIDE_VEGETAL.recettes} recettes)` : '',
     o.videosMois ? `${pluriel(o.videosMois, 'vidéo')} corrigée${o.videosMois > 1 ? 's' : ''} par mois` : '',
     o.essaiJours && !unique ? `${pluriel(o.essaiJours, 'jour')} d’essai offert${o.essaiJours > 1 ? 's' : ''}` : '',
   ].filter(Boolean);
@@ -178,7 +181,7 @@ export function lireOffre(s: Omit<SaisieOffre, 'prix'> & { prix: string }): Sais
   if (!s.prix.trim() || !Number.isFinite(prix) || prix < 0) return 'Prix illisible : écris par exemple 79 ou 79,90.';
   if (prix > 10000) return 'Prix trop élevé.';
   const unique = s.periodicite === 'unique';
-  if (unique && s.seances < 1) return 'Un pack payé en une fois doit contenir au moins une séance.';
+  if (unique && s.seances < 1 && !s.guide) return 'Un paiement en une fois doit contenir au moins une séance ou le guide.';
   const accroche = s.accroche?.trim().slice(0, 140) || undefined;
   const offre: SaisieOffre = {
     ...s,
@@ -189,11 +192,38 @@ export function lireOffre(s: Omit<SaisieOffre, 'prix'> & { prix: string }): Sais
     nutrition: unique || !s.accesAppli ? false : s.nutrition,
     videosMois: unique ? 0 : Math.max(0, Math.min(30, Math.round(s.videosMois))),
     seances: Math.max(0, Math.min(100, Math.round(s.seances))),
+    guide: !!s.guide,
     essaiJours: unique ? 0 : Math.max(0, Math.min(60, Math.round(s.essaiJours))),
   };
-  if (!unique && !offre.accesAppli && !offre.seances && !offre.messagerie) return 'Coche au moins une chose dans l’offre.';
+  if (!unique && !offre.accesAppli && !offre.seances && !offre.messagerie && !offre.guide) return 'Coche au moins une chose dans l’offre.';
   return offre;
 }
+
+/** Le guide vendu ou offert par le coach (fichier privé, lu dans l'appli par lien temporaire). */
+export const GUIDE_VEGETAL = {
+  titre: 'Guide Nutrition sportive végétale',
+  sousTitre: 'Le guide végan et végétarien pour la salle, l’HYROX et la course',
+  pages: 155,
+  recettes: 15,
+} as const;
+
+/** Offre prête à vendre le guide seul : le coach n'a plus qu'à fixer son prix. */
+export const OFFRE_GUIDE: SaisieOffre = {
+  modele: 'libre',
+  nom: 'Guide Nutrition sportive végétale',
+  accroche: 'Le guide végan et végétarien pour la salle, l’HYROX et la course.',
+  prix: 19,
+  periodicite: 'unique',
+  accesAppli: false,
+  nutrition: false,
+  messagerie: false,
+  videosMois: 0,
+  seances: 0,
+  essaiJours: 0,
+  guide: true,
+  active: true,
+  conseil: false,
+};
 
 /** Offres de départ en démo : les formules de Sylvain, recréées comme n'importe quel coach le ferait. */
 export const OFFRES_DEMO: Offre[] = [

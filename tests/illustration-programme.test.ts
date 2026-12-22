@@ -80,4 +80,23 @@ describe('photo selon le public visé', () => {
   it('un programme mixte garde la photo de son objectif', () => {
     expect(clePhotoProgramme({ titre: 'MOD-SAL-23-1 · Perte de poids · 3 séances', objectif: 'Perte de poids' })).toMatch(/^salle-perte-/);
   });
+
+  it('les programmes de course montrent une course : trail pour le trail, route pour le reste', () => {
+    for (const titre of [
+      'Coach Os · Trail court (moins de 25 km-effort) · 12 semaines · 3 séances · Intermédiaire',
+      'Coach Os · Trail ultra (plus de 100 km-effort) · 24 semaines · 6 séances · Confirmé',
+    ])
+      expect(clePhotoProgramme({ titre, objectif: 'Endurance' }), titre).toMatch(/^course-trail-[12]$/);
+    for (const titre of [
+      'Coach Os · 10 km · 8 semaines · 4 séances · Intermédiaire',
+      'Coach Os · De la marche au 5 km · 12 semaines · 3 séances · Débutant',
+      'Coach Os · Semi-marathon · 12 semaines · 4 séances · Intermédiaire',
+      'Coach Os · Marathon · 16 semaines · 5 séances · Confirmé',
+    ])
+      expect(clePhotoProgramme({ titre, objectif: 'Endurance' }), titre).toMatch(/^course-route-[12]$/);
+    // Les 4 versions d'un même format gardent la même photo.
+    const v = (n: number) => clePhotoProgramme({ titre: `Coach Os · Marathon · 16 semaines · ${n} séances · Intermédiaire` });
+    expect(new Set([3, 4, 6].map(v)).size).toBe(1);
+    expect(clePhotoProgramme({ titre: 'Coach Os · HYROX Découverte · 10 semaines · 3 séances · Débutant', objectif: 'Endurance' })).not.toMatch(/^course-/);
+  });
 });

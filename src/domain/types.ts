@@ -127,6 +127,10 @@ export interface Programme {
   cycleApplique?: number;
   /** Conteneur « Séance seule · … » d'une séance créée hors programme. */
   seanceSeule?: boolean;
+  /** Visible des autres coachs dans leur bibliothèque (lecture seule, copie possible). */
+  partage?: boolean;
+  /** Copie reçue d'un autre coach : son nom. Une copie reçue reste privée. */
+  copieAuteur?: string;
 }
 
 export interface SeanceResume {

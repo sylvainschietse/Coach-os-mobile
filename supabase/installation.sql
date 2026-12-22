@@ -7858,3 +7858,396 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.classement_defi(uuid) from public, anon;
 grant execute on function public.classement_defi(uuid) to authenticated;
+
+
+-- ===== 20261216000000_tutos_coach.sql =====
+-- Tutos vidéo de l'espace coach : le parcours « Bien démarrer » (5 vidéos), puis les tutos par rubrique à venir.
+-- Un tuto « coach » n'apparaît que chez les coachs, les autres que chez les clients (le tri se fait dans l'appli :
+-- ce sont des vidéos d'explication sans aucune donnée, lisibles par tout compte connecté).
+-- Avant : déposer les 5 .mp4 et leurs .jpg dans le stockage Supabase « tutos » (Storage › tutos › Upload).
+-- Uniquement des ajouts ; peut être collé deux fois sans rien casser.
+
+alter table public.tutos drop constraint if exists tutos_pour_check;
+alter table public.tutos add constraint tutos_pour_check check (pour in ('tous', 'nutrition', 'cycle', 'coach'));
+
+insert into public.tutos (id, ordre, titre, explication, duree_secondes, video, image, pour) values
+  ('coach-tour', 101, 'Le tour de ton espace', 'Aujourd’hui, Agenda, Clients, Programmes, Activité : à quoi sert chaque onglet.', 54, 'coach-1-tour-espace.mp4', 'coach-1-tour-espace.jpg', 'coach'),
+  ('coach-profil', 102, 'Ton profil et tes factures', 'Ta photo, ton WhatsApp, puis ton logo, ton SIRET et ton IBAN pour les factures.', 38, 'coach-2-profil-factures.mp4', 'coach-2-profil-factures.jpg', 'coach'),
+  ('coach-offres', 103, 'Tes offres et ton paiement', 'Ouvrir ton compte Stripe, créer tes offres et envoyer leur lien.', 40, 'coach-3-offres-paiement.mp4', 'coach-3-offres-paiement.jpg', 'coach'),
+  ('coach-prospect', 104, 'Du prospect au client', 'Le questionnaire, la séance Booster, puis l’accès à l’appli pour Android ou iPhone.', 54, 'coach-4-prospect-client.mp4', 'coach-4-prospect-client.jpg', 'coach'),
+  ('coach-programme', 105, 'Donner un programme', 'Choisir un programme tout prêt ou le créer pour ton client, qui le reçoit dans son appli.', 30, 'coach-5-programme-client.mp4', 'coach-5-programme-client.jpg', 'coach')
+on conflict (id) do update set titre = excluded.titre, explication = excluded.explication, duree_secondes = excluded.duree_secondes,
+  video = excluded.video, image = excluded.image, pour = excluded.pour, actif = true;
+
+
+-- ===== 20261217000000_agenda_client.sql =====
+-- Agenda du client (« Ma semaine ») : en plus des séances de son programme, il y place des activités hors
+-- programme (course, padel, yoga…), même sans cycle actif. Elles se déplacent et s'annulent comme les séances
+-- (annuler_creneau sert pour les deux). Les activités envoyées par la montre, Health Connect ou Apple Santé
+-- ne passent pas par ici : l'appli les montre au bon jour et les rapproche d'une activité prévue du même sport.
+
+alter table public.planifications alter column seance_id drop not null;
+alter table public.planifications alter column cycle_id drop not null;
+alter table public.planifications add column if not exists sport text check (
+  sport is null or sport in ('course', 'trail', 'velo', 'marche', 'randonnee', 'natation', 'cardio', 'musculation', 'cours', 'yoga',
+                             'aquatique', 'raquette', 'sport_co', 'combat', 'danse', 'glisse', 'autre'));
+do $$ begin
+  alter table public.planifications add constraint planifications_seance_ou_sport check (seance_id is not null or sport is not null);
+exception when duplicate_object then null;
+end $$;
+create index if not exists planifications_client_date on public.planifications (client_id, date);
+
+-- Placer ou déplacer une activité hors programme. p : { id?, sport, titre, date, heure?, envoiId }.
+create or replace function public.planifier_activite(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  moi uuid := public.mon_client_id();
+  ancien public.planifications;
+  jour date := (now() at time zone 'Europe/Paris')::date;
+  d date := nullif(p->>'date', '')::date;
+  h text := nullif(p->>'heure', '');
+  sp text := nullif(p->>'sport', '');
+  t text := nullif(trim(coalesce(p->>'titre', '')), '');
+  v_id uuid := nullif(p->>'id', '')::uuid;
+  c uuid;
+begin
+  if moi is null then raise exception 'Réservé à l’espace client'; end if;
+  if coalesce(p->>'envoiId', '') = '' then raise exception 'Envoi incomplet, réessaie'; end if;
+  if exists (select 1 from public.planifications where envoi_id = p->>'envoiId' and client_id = moi) then
+    return (select id from public.planifications where envoi_id = p->>'envoiId');
+  end if;
+  if v_id is not null then
+    select * into ancien from public.planifications where id = v_id and client_id = moi and seance_id is null;
+    if not found then raise exception 'Activité hors de ton agenda'; end if;
+    if ancien.statut <> 'Prévue' then raise exception 'Cette activité n’est plus prévue'; end if;
+    sp := coalesce(sp, ancien.sport);
+    t := coalesce(t, ancien.seance_titre);
+  end if;
+  if sp is null or sp not in ('course', 'trail', 'velo', 'marche', 'randonnee', 'natation', 'cardio', 'musculation', 'cours', 'yoga',
+                              'aquatique', 'raquette', 'sport_co', 'combat', 'danse', 'glisse', 'autre') then
+    raise exception 'Choisis le type d’activité';
+  end if;
+  if d is null or d < jour or d > jour + 366 then raise exception 'Choisis un jour à venir, dans l’année'; end if;
+  if h is not null and h !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Heure invalide'; end if;
+  t := left(coalesce(t, 'Activité'), 80);
+  -- Rattachée au cycle actif quand il y en a un : le coach la retrouve dans le suivi de ce cycle.
+  select id into c from public.cycles where client_id = moi and statut = 'Actif' order by debut desc limit 1;
+  if v_id is not null then
+    update public.planifications set sport = sp, seance_titre = t, date = d, heure = h, envoi_id = p->>'envoiId',
+      cycle_id = coalesce(ancien.cycle_id, c) where id = v_id;
+    return v_id;
+  end if;
+  insert into public.planifications (client_id, cycle_id, seance_id, sport, seance_titre, date, heure, envoi_id)
+  values (moi, c, null, sp, t, d, h, p->>'envoiId') returning id into v_id;
+  return v_id;
+end $$;
+revoke execute on function public.planifier_activite(jsonb) from public, anon;
+grant execute on function public.planifier_activite(jsonb) to authenticated;
+
+
+-- ===== 20261217000000_programmes_partages.sql =====
+-- Bibliothèque partagée entre coachs : chaque coach choisit, programme par programme (ou tout d'un coup), ce qu'il
+-- partage. Les autres coachs voient les programmes partagés en lecture seule et peuvent en copier un chez eux pour
+-- l'adapter. Les originaux restent protégés : aucune règle d'accès n'est ouverte sur les tables, tout passe par trois
+-- fonctions qui lisent ou copient, jamais ne modifient le programme d'un autre coach.
+-- Une copie reçue ne se repartage pas (ni elle, ni ses duplications) : le travail de l'auteur ne circule pas sous un
+-- autre nom. Un programme de client n'est jamais partagé.
+-- Uniquement des ajouts ; peut être collé deux fois sans rien casser.
+
+alter table public.programmes
+  add column if not exists partage boolean not null default false,
+  -- Programme d'origine d'une copie reçue (pas de lien strict : l'original peut partir à la corbeille).
+  add column if not exists copie_partagee_de uuid,
+  add column if not exists copie_auteur text;
+
+alter table public.programmes drop constraint if exists programmes_partage_valide;
+alter table public.programmes add constraint programmes_partage_valide
+  check (not partage or (client_id is null and copie_partagee_de is null));
+create index if not exists programmes_partages on public.programmes (coach_id) where partage;
+
+-- Une copie reçue le reste : l'origine ne s'efface pas, et une duplication (modèle d'origine = la copie) en hérite.
+create or replace function public._programme_copie_garde() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and old.copie_partagee_de is not null then
+    new.copie_partagee_de := old.copie_partagee_de;
+    new.copie_auteur := old.copie_auteur;
+  end if;
+  if tg_op = 'INSERT' and new.copie_partagee_de is null and new.modele_origine_id is not null then
+    select p.copie_partagee_de, p.copie_auteur into new.copie_partagee_de, new.copie_auteur
+    from public.programmes p where p.id = new.modele_origine_id and p.copie_partagee_de is not null;
+  end if;
+  if new.copie_partagee_de is not null then new.partage := false; end if;
+  return new;
+end $$;
+revoke execute on function public._programme_copie_garde() from public, anon, authenticated;
+drop trigger if exists programme_copie_garde on public.programmes;
+create trigger programme_copie_garde before insert or update on public.programmes
+  for each row execute function public._programme_copie_garde();
+
+-- Ce qu'un coach peut voir d'un autre : un modèle partagé, pas à la corbeille, pas archivé.
+create or replace function public._programme_partage_visible(p public.programmes) returns boolean
+language sql stable set search_path = public as $$
+  select p.partage and p.client_id is null and p.supprime_le is null and not p.archive
+    and public.mon_coach_id() is not null and p.coach_id <> public.mon_coach_id()
+$$;
+
+-- Les programmes partagés par les autres coachs, avec le nom de l'auteur.
+create or replace function public.bibliotheque_partagee()
+returns table (id uuid, titre text, niveau text, objectif text, seances_par_semaine int, duree_semaines int,
+  environnement text, seance_seule boolean, nb_seances int, auteur text, deja_copie boolean)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.titre, p.niveau, p.objectif, p.seances_par_semaine, p.duree_semaines, p.environnement, p.seance_seule,
+    (select count(*)::int from public.seances s where s.programme_id = p.id and s.supprime_le is null),
+    coalesce(nullif(trim(c.nom), ''), 'Un coach'),
+    exists (select 1 from public.programmes m where m.coach_id = public.mon_coach_id() and m.copie_partagee_de = p.id and m.supprime_le is null)
+  from public.programmes p join public.coachs c on c.id = p.coach_id
+  where public._programme_partage_visible(p)
+  order by p.titre
+$$;
+
+-- Aperçu en lecture seule : l'en-tête, les séances et leurs exercices.
+create or replace function public.programme_partage(pid uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  p public.programmes;
+  r jsonb;
+begin
+  select * into p from public.programmes where id = pid;
+  if not found or not public._programme_partage_visible(p) then
+    raise exception 'Ce programme n’est pas partagé';
+  end if;
+  select jsonb_build_object(
+    'id', p.id, 'titre', p.titre, 'niveau', p.niveau, 'objectif', p.objectif, 'seancesParSemaine', p.seances_par_semaine,
+    'dureeSemaines', p.duree_semaines, 'environnement', p.environnement, 'materiel', p.materiel, 'consignes', p.consignes,
+    'auteur', coalesce((select nullif(trim(nom), '') from public.coachs where id = p.coach_id), 'Un coach'),
+    'seances', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', s.id, 'titre', s.titre, 'dominante', s.dominante, 'dureeMin', s.duree_prevue_min,
+        'exercices', coalesce((
+          select jsonb_agg(jsonb_build_object('nom', e.nom, 'series', l.series, 'repetitions',
+              coalesce(l.repetitions, nullif(concat_ws('–', l.repetitions_min, l.repetitions_max), '')),
+              'dureeS', l.duree_s, 'bloc', b.titre)
+            order by b.ordre, l.ordre)
+          from public.blocs b join public.lignes l on l.bloc_id = b.id join public.exercices e on e.id = l.exercice_id
+          where b.seance_id = s.id and not b.retire and not l.retiree), '[]'::jsonb))
+        order by s.ordre nulls last, s.titre)
+      from public.seances s where s.programme_id = p.id and s.supprime_le is null), '[]'::jsonb))
+  into r;
+  return r;
+end $$;
+
+-- Copie complète chez le coach qui la demande : en-tête, séances, blocs, lignes. Les exercices de l'auteur sont
+-- retrouvés dans la bibliothèque du coach (même référence, sinon même nom) ou copiés chez lui. Tout ou rien.
+-- L'original n'est jamais modifié ; la copie est un brouillon libre, à adapter.
+create or replace function public.copier_programme_partage(pid uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  moi uuid := public.mon_coach_id();
+  p public.programmes;
+  v_id uuid := gen_random_uuid();
+  v_auteur text;
+  s public.seances;
+  b public.blocs;
+  l public.lignes;
+  e public.exercices;
+  v_seance uuid;
+  v_bloc uuid;
+  v_exo uuid;
+  exos jsonb := '{}';
+begin
+  if moi is null then raise exception 'Réservé aux coachs'; end if;
+  select * into p from public.programmes where id = pid;
+  if not found or not public._programme_partage_visible(p) then
+    raise exception 'Ce programme n’est pas partagé';
+  end if;
+  select coalesce(nullif(trim(nom), ''), 'Un coach') into v_auteur from public.coachs where id = p.coach_id;
+
+  insert into public.programmes
+  select (jsonb_populate_record(null::public.programmes, to_jsonb(p) || jsonb_build_object(
+    'id', v_id, 'coach_id', moi, 'client_id', null, 'statut', 'Brouillon', 'partage', false, 'ref_externe', null,
+    'modele_origine_id', null, 'archive', false, 'supprime_le', null, 'created_at', now(),
+    'copie_partagee_de', p.id, 'copie_auteur', v_auteur))).*;
+
+  for s in select * from public.seances where programme_id = p.id and supprime_le is null loop
+    v_seance := gen_random_uuid();
+    insert into public.seances
+    select (jsonb_populate_record(null::public.seances, to_jsonb(s) || jsonb_build_object(
+      'id', v_seance, 'coach_id', moi, 'client_id', null, 'programme_id', v_id, 'date_prevue', null,
+      'ref_externe', null, 'archivee', false, 'created_at', now()))).*;
+
+    for b in select * from public.blocs where seance_id = s.id and not retire loop
+      v_bloc := gen_random_uuid();
+      insert into public.blocs
+      select (jsonb_populate_record(null::public.blocs, to_jsonb(b) || jsonb_build_object('id', v_bloc, 'seance_id', v_seance))).*;
+
+      for l in select * from public.lignes where bloc_id = b.id and not retiree loop
+        v_exo := (exos->>l.exercice_id::text)::uuid;
+        if v_exo is null then
+          select * into e from public.exercices where id = l.exercice_id;
+          if e.coach_id is null or e.coach_id = moi then
+            v_exo := e.id;
+          else
+            select x.id into v_exo from public.exercices x
+              where x.coach_id = moi and e.ref_externe is not null and x.ref_externe = e.ref_externe limit 1;
+            if v_exo is null then
+              select x.id into v_exo from public.exercices x
+                where x.coach_id = moi and lower(trim(x.nom)) = lower(trim(e.nom)) order by x.actif desc limit 1;
+            end if;
+            if v_exo is null then
+              v_exo := gen_random_uuid();
+              insert into public.exercices
+              select (jsonb_populate_record(null::public.exercices, to_jsonb(e) || jsonb_build_object('id', v_exo, 'coach_id', moi))).*;
+            end if;
+          end if;
+          exos := exos || jsonb_build_object(l.exercice_id::text, v_exo);
+        end if;
+        insert into public.lignes
+        select (jsonb_populate_record(null::public.lignes, to_jsonb(l) || jsonb_build_object(
+          'id', gen_random_uuid(), 'bloc_id', v_bloc, 'exercice_id', v_exo, 'ref_externe', null))).*;
+      end loop;
+    end loop;
+  end loop;
+  return v_id;
+end $$;
+
+-- « Tout partager » / « Tout garder pour moi » : tous mes modèles d'un coup (les copies reçues restent privées).
+create or replace function public.partager_tous_mes_programmes(partager boolean) returns int
+language plpgsql security invoker set search_path = public as $$
+declare n int;
+begin
+  update public.programmes set partage = partager
+  where coach_id = public.mon_coach_id() and client_id is null and supprime_le is null
+    and copie_partagee_de is null and partage is distinct from partager;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+revoke execute on function public.bibliotheque_partagee(), public.programme_partage(uuid),
+  public.copier_programme_partage(uuid), public.partager_tous_mes_programmes(boolean),
+  public._programme_partage_visible(public.programmes) from public, anon;
+grant execute on function public.bibliotheque_partagee(), public.programme_partage(uuid),
+  public.copier_programme_partage(uuid), public.partager_tous_mes_programmes(boolean),
+  public._programme_partage_visible(public.programmes) to authenticated;
+
+
+-- ===== 20261217000000_tutos_v2.sql =====
+-- Tutos vidéo, version 2 : des vidéos plus détaillées (environ une minute), rangées par rubrique dans l'Aide,
+-- côté client (Démarrer, Entraînement, Progrès, Nutrition) comme côté coach (Agenda, Séance, Prospects…).
+-- Avant : déposer les fichiers v2-*.mp4 et v2-*.jpg dans le stockage Supabase « tutos » (Storage › tutos › Upload).
+-- Les anciens tutos sont désactivés, pas supprimés. Peut être collé deux fois sans rien casser.
+
+alter table public.tutos add column if not exists rubrique text;
+alter table public.tutos drop constraint if exists tutos_pour_check;
+alter table public.tutos add constraint tutos_pour_check check (pour in ('tous', 'nutrition', 'cycle', 'coach'));
+
+update public.tutos set actif = false where id not in ('installer', 'rdv', 'messages', 'seance', 'sans-telephone', 'programme', 'semaine', 'badges', 'force', 'corps', 'objectifs', 'journee', 'montre', 'cycle', 'nutrition', 'repas', 'recette', 'semaine-repas', 'coach-tour', 'coach-profil', 'coach-offres', 'coach-prospect', 'coach-programme', 'coach-agenda-rdv', 'coach-agenda-vues', 'coach-agenda-statuts', 'coach-agenda-reglages', 'coach-seance-direct', 'coach-seance-vierge', 'coach-prospect', 'coach-booster-prep', 'coach-booster-cr', 'coach-prospect-client', 'coach-suivi', 'coach-questionnaires', 'coach-tests', 'coach-echanges', 'coach-programme-creer', 'coach-bibliotheque', 'coach-seance-seule', 'coach-programme-adapter', 'coach-remplacer', 'coach-recettes', 'coach-nutrition-client', 'coach-bilan-mois', 'coach-paiements', 'coach-factures', 'coach-abonnement', 'coach-relances', 'coach-questionnaires-auto', 'coach-newsletters', 'coach-defis', 'documents');
+
+insert into public.tutos (id, ordre, titre, explication, duree_secondes, video, image, pour, rubrique) values
+  ('installer', 1, 'Installer l’appli et te connecter', 'Ton accès reçu par message, l’appli installée, et ton espace prêt en une minute.', 36, 'v2-client-installer.mp4', 'v2-client-installer.jpg', 'tous', 'Démarrer'),
+  ('rdv', 2, 'Confirmer tes rendez-vous', 'Tes prochaines séances avec ton coach, à confirmer ou décaler en une touche.', 28, 'v2-client-rdv.mp4', 'v2-client-rdv.jpg', 'tous', 'Démarrer'),
+  ('messages', 3, 'Écrire à ton coach', 'Une question, une photo de repas ou une vidéo de ton mouvement : ton coach te répond ici.', 28, 'v2-client-messages.mp4', 'v2-client-messages.jpg', 'tous', 'Démarrer'),
+  ('seance', 4, 'Faire ta séance', 'Ta séance guidée bloc par bloc, tes charges notées, et ton coach qui suit tout.', 75, 'v2-client-seance.mp4', 'v2-client-seance.jpg', 'tous', 'Entraînement'),
+  ('sans-telephone', 5, 'T’entraîner sans téléphone', 'Range ton téléphone pendant l’effort, puis raconte ta séance en trente secondes.', 43, 'v2-client-sans-telephone.mp4', 'v2-client-sans-telephone.jpg', 'tous', 'Entraînement'),
+  ('programme', 6, 'Ton programme et ton calendrier', 'Tes séances de la semaine, les déplacer, et noter ce que tu fais en plus.', 50, 'v2-client-programme.mp4', 'v2-client-programme.jpg', 'tous', 'Entraînement'),
+  ('semaine', 7, 'Ton bilan de la semaine', 'Deux minutes pour partager ta semaine : énergie, sommeil, stress, réussites. Ton coach ajuste la suite.', 36, 'v2-client-semaine.mp4', 'v2-client-semaine.jpg', 'tous', 'Progrès'),
+  ('badges', 8, 'Tes badges et ton grade', 'Chaque effort récompensé : séances, semaines tenues, records. Ton grade monte avec toi.', 38, 'v2-client-badges.mp4', 'v2-client-badges.jpg', 'tous', 'Progrès'),
+  ('force', 9, 'Ta force et tes records', 'Tes charges qui montent, exercice par exercice, et tes meilleures performances.', 35, 'v2-client-force.mp4', 'v2-client-force.jpg', 'tous', 'Progrès'),
+  ('corps', 10, 'Ton corps : mesures et photos', 'Ton poids, tes mensurations, ta balance connectée et tes photos de progression.', 34, 'v2-client-corps.mp4', 'v2-client-corps.jpg', 'tous', 'Progrès'),
+  ('objectifs', 11, 'Tes objectifs', 'Fixe-toi une cible qui te motive, avec une date, et suis ta progression.', 33, 'v2-client-objectifs.mp4', 'v2-client-objectifs.jpg', 'tous', 'Progrès'),
+  ('journee', 12, 'Ta journée', 'Tes pas, ton eau, ton sommeil et ton énergie, notés en quelques secondes, avec tes courbes.', 40, 'v2-client-journee.mp4', 'v2-client-journee.jpg', 'tous', 'Progrès'),
+  ('montre', 13, 'Synchroniser ta montre', 'Tes sorties et tes pas lus depuis Apple Santé ou Health Connect, sans rien ressaisir.', 35, 'v2-client-montre.mp4', 'v2-client-montre.jpg', 'tous', 'Progrès'),
+  ('cycle', 14, 'Le suivi du cycle', 'Ton cycle, ton énergie et tes séances adaptées à chaque phase, en toute confidentialité.', 40, 'v2-client-cycle.mp4', 'v2-client-cycle.jpg', 'cycle', 'Progrès'),
+  ('nutrition', 15, 'Tes besoins en nutrition', 'Tes calories et tes macros calculées en deux minutes, selon ton objectif.', 31, 'v2-client-nutrition-objectifs.mp4', 'v2-client-nutrition-objectifs.jpg', 'tous', 'Nutrition'),
+  ('repas', 16, 'Noter un repas', 'Chercher un aliment, scanner un code-barres ou prendre ton assiette en photo.', 43, 'v2-client-repas.mp4', 'v2-client-repas.jpg', 'tous', 'Nutrition'),
+  ('recette', 17, 'Les recettes', 'Plus de deux cents recettes adaptées à ton régime, les recettes de ton coach, et le batch cooking.', 31, 'v2-client-recettes.mp4', 'v2-client-recettes.jpg', 'nutrition', 'Nutrition'),
+  ('semaine-repas', 18, 'Ta semaine de repas', 'Sept jours de repas proposés selon tes objectifs et ton budget.', 34, 'v2-client-semaine-repas.mp4', 'v2-client-semaine-repas.jpg', 'nutrition', 'Nutrition'),
+  ('coach-tour', 101, 'Le tour de ton espace', 'Aujourd’hui, Agenda, Clients, Programmes, Activité : tout ton métier dans une seule appli.', 64, 'v2-coach-1-tour-espace.mp4', 'v2-coach-1-tour-espace.jpg', 'coach', null),
+  ('coach-profil', 102, 'Ton profil et tes factures', 'Ta photo et ton WhatsApp pour tes clients, puis ton logo, ton SIRET et ton IBAN pour des factures pro.', 54, 'v2-coach-2-profil-factures.mp4', 'v2-coach-2-profil-factures.jpg', 'coach', null),
+  ('coach-offres', 103, 'Tes offres et ton paiement', 'Ouvrir ton compte Stripe, créer tes offres et envoyer leur lien de paiement.', 52, 'v2-coach-3-offres-paiement.mp4', 'v2-coach-3-offres-paiement.jpg', 'coach', null),
+  ('coach-prospect', 104, 'Du prospect au client', 'Le questionnaire, la séance Booster, puis l’accès à l’appli pour Android ou iPhone.', 67, 'v2-coach-4-prospect-client.mp4', 'v2-coach-4-prospect-client.jpg', 'coach', null),
+  ('coach-programme', 105, 'Donner un programme', 'Choisir un programme tout prêt ou le créer pour ton client, qui le reçoit dans son appli.', 42, 'v2-coach-5-programme-client.mp4', 'v2-coach-5-programme-client.jpg', 'coach', null),
+  ('coach-agenda-rdv', 110, 'Créer un rendez-vous', 'Une séance posée en trois touches, les séances récurrentes d’un coup, et ton client prévenu tout seul.', 64, 'v2-coach-agenda-rdv.mp4', 'v2-coach-agenda-rdv.jpg', 'coach', 'Agenda'),
+  ('coach-agenda-vues', 111, 'Ton agenda d’un coup d’œil', 'Ta journée, ta semaine ou ton mois, avec ton agenda perso et le statut de chaque séance.', 44, 'v2-coach-agenda-vues.mp4', 'v2-coach-agenda-vues.jpg', 'coach', 'Agenda'),
+  ('coach-agenda-statuts', 112, 'Suivre tes séances réalisées', 'Marquer une séance réalisée, absente ou annulée, et faire une séance à deux.', 45, 'v2-coach-agenda-statuts.mp4', 'v2-coach-agenda-statuts.jpg', 'coach', 'Agenda'),
+  ('coach-agenda-reglages', 113, 'Google Agenda et tes réglages', 'Relier ton Google Agenda, et régler durée, trajets, annulations et rappels une fois pour toutes.', 45, 'v2-coach-agenda-reglages.mp4', 'v2-coach-agenda-reglages.jpg', 'coach', 'Agenda'),
+  ('coach-seance-direct', 120, 'Noter une séance en direct', 'Pendant la séance, tout noter depuis ton téléphone : charges, séries, repos, ressenti.', 65, 'v2-coach-seance-direct.mp4', 'v2-coach-seance-direct.jpg', 'coach', 'Séance'),
+  ('coach-seance-vierge', 121, 'Improviser une séance', 'Partir d’une séance vierge et ajouter les exercices au fil de l’eau, parmi plus de 750.', 49, 'v2-coach-seance-vierge.mp4', 'v2-coach-seance-vierge.jpg', 'coach', 'Séance'),
+  ('coach-prospect-fiche', 130, 'Ajouter un prospect', 'Noter un nouveau contact en dix secondes, et lui envoyer ton questionnaire par SMS ou WhatsApp.', 49, 'v2-coach-prospect.mp4', 'v2-coach-prospect.jpg', 'coach', 'Prospects'),
+  ('coach-booster-prep', 131, 'Préparer et mener ton Booster', 'Le briefing tout prêt, l’entretien dicté, les tests notés d’une touche, et tes priorités calculées.', 57, 'v2-coach-booster-prep.mp4', 'v2-coach-booster-prep.jpg', 'coach', 'Prospects'),
+  ('coach-booster-cr', 132, 'Le compte rendu du Booster', 'Un compte rendu personnalisé rédigé pour toi, en PDF, envoyé par e-mail ou WhatsApp.', 45, 'v2-coach-booster-cr.mp4', 'v2-coach-booster-cr.jpg', 'coach', 'Prospects'),
+  ('coach-prospect-client', 133, 'Transformer un prospect en client', 'Créer son accès à l’appli et lui envoyer, prêt à l’emploi, pour Android ou iPhone.', 39, 'v2-coach-prospect-client.mp4', 'v2-coach-prospect-client.jpg', 'coach', 'Prospects'),
+  ('coach-suivi', 140, 'Suivre les progrès d’un client', 'Séances, charges, mensurations, pas, sommeil : tout son suivi sur un seul écran.', 56, 'v2-coach-suivi.mp4', 'v2-coach-suivi.jpg', 'coach', 'Suivi client'),
+  ('coach-questionnaires', 141, 'Les questionnaires', 'Envoyer un questionnaire santé, alimentation ou motivation, ou le remplir ensemble.', 38, 'v2-coach-questionnaires.mp4', 'v2-coach-questionnaires.jpg', 'coach', 'Suivi client'),
+  ('coach-tests', 142, 'Les tests physiques', 'Plus de cent tests décrits pas à pas, avec les résultats et les progrès d’un test à l’autre.', 35, 'v2-coach-tests.mp4', 'v2-coach-tests.jpg', 'coach', 'Suivi client'),
+  ('coach-echanges', 143, 'Messages et documents', 'Écrire ou envoyer un vocal à ton client, et partager ses bilans et documents au même endroit.', 37, 'v2-coach-echanges.mp4', 'v2-coach-echanges.jpg', 'coach', 'Suivi client'),
+  ('coach-programme-creer', 150, 'Créer un programme avec l’assistant', 'Décrire le programme, à l’écrit ou à la voix : l’assistant te le propose, tu le retouches.', 37, 'v2-coach-programme-creer.mp4', 'v2-coach-programme-creer.jpg', 'coach', 'Programmes'),
+  ('coach-bibliotheque', 151, 'Ta bibliothèque de programmes', 'Près de cent programmes prêts, filtrés par niveau, objectif et nombre de séances.', 38, 'v2-coach-bibliotheque.mp4', 'v2-coach-bibliotheque.jpg', 'coach', 'Programmes'),
+  ('coach-seance-seule', 152, 'Créer une séance seule', 'Une séance ponctuelle, sans programme complet : nom, consignes, blocs et exercices.', 32, 'v2-coach-seance-seule.mp4', 'v2-coach-seance-seule.jpg', 'coach', 'Programmes'),
+  ('coach-programme-adapter', 153, 'Adapter le programme d’un client', 'Ses cycles, sa semaine type, et chaque séance modifiable sans toucher au modèle.', 36, 'v2-coach-programme-adapter.mp4', 'v2-coach-programme-adapter.jpg', 'coach', 'Programmes'),
+  ('coach-remplacer', 154, 'Remplacer un exercice', 'Changer un exercice par un équivalent qui travaille les mêmes muscles, en trois touches.', 38, 'v2-coach-remplacer.mp4', 'v2-coach-remplacer.jpg', 'coach', 'Programmes'),
+  ('coach-recettes', 160, 'Tes recettes', 'Ta bibliothèque de recettes, les recettes de tes clients à valider, et tes propres créations.', 41, 'v2-coach-recettes.mp4', 'v2-coach-recettes.jpg', 'coach', 'Nutrition'),
+  ('coach-nutrition-client', 161, 'La nutrition de ton client', 'Ses objectifs calculés, des recettes pour lui, sa semaine de repas et son journal alimentaire.', 40, 'v2-coach-nutrition-client.mp4', 'v2-coach-nutrition-client.jpg', 'coach', 'Nutrition'),
+  ('coach-bilan-mois', 170, 'Ton bilan du mois', 'Ce que tu as encaissé, tes séances, tes clients, et ton évolution mois après mois.', 34, 'v2-coach-bilan-mois.mp4', 'v2-coach-bilan-mois.jpg', 'coach', 'Argent'),
+  ('coach-paiements', 171, 'Tes paiements', 'Les paiements en ligne arrivent seuls ; ajoute en deux touches ceux en liquide ou par virement.', 34, 'v2-coach-paiements.mp4', 'v2-coach-paiements.jpg', 'coach', 'Argent'),
+  ('coach-factures', 172, 'Tes factures', 'Des factures à tes couleurs en une touche, et toutes tes factures récupérées pour ta compta.', 39, 'v2-coach-factures.mp4', 'v2-coach-factures.jpg', 'coach', 'Argent'),
+  ('coach-abonnement', 173, 'L’abonnement et les packs', 'L’offre de chaque client, une remise, ses packs de séances et ses factures.', 33, 'v2-coach-abonnement.mp4', 'v2-coach-abonnement.jpg', 'coach', 'Argent'),
+  ('coach-relances', 180, 'Tes relances', 'Qui relancer aujourd’hui, avec le message déjà écrit, et tes relances automatiques.', 49, 'v2-coach-relances.mp4', 'v2-coach-relances.jpg', 'coach', 'Fidéliser'),
+  ('coach-questionnaires-auto', 181, 'Les questionnaires automatiques', 'Les questionnaires qui partent tout seuls, à l’arrivée, chaque semaine ou chaque mois.', 31, 'v2-coach-questionnaires-auto.mp4', 'v2-coach-questionnaires-auto.jpg', 'coach', 'Fidéliser'),
+  ('coach-newsletters', 182, 'Tes newsletters', 'Une lettre illustrée à tes clients, ou un article prêt parmi près de soixante.', 39, 'v2-coach-newsletters.mp4', 'v2-coach-newsletters.jpg', 'coach', 'Fidéliser'),
+  ('coach-defis', 183, 'Lancer un défi', 'Motiver tes clients avec un classement : pas, séances, jours actifs ou eau.', 31, 'v2-coach-defis.mp4', 'v2-coach-defis.jpg', 'coach', 'Fidéliser'),
+  ('documents', 19, 'Tes documents et newsletters', 'Comptes rendus, bilans, newsletters et factures.', 28, '8-documents-et-newsletters (1).mp4', '8-documents-et-newsletters.jpg', 'tous', 'Démarrer')
+on conflict (id) do update set ordre = excluded.ordre, titre = excluded.titre, explication = excluded.explication,
+  duree_secondes = excluded.duree_secondes, video = excluded.video, image = excluded.image, pour = excluded.pour,
+  rubrique = excluded.rubrique, actif = true;
+
+
+-- ===== 20261218000000_guide_vegetal.sql =====
+-- Guide « Nutrition sportive végétale » : vendu par le coach dans ses offres, ou offert à un client.
+-- À coller dans Supabase > SQL Editor > Run (une seule fois). N'efface rien. À passer AVANT de publier la nouvelle version de l'appli.
+--
+-- · offres.guide_vegetal : l'offre comprend le guide. Une offre payée en une fois peut ne contenir que le guide (sans séance).
+-- · clients.guide_vegetal : le client a le guide (acheté, ou coché « Offert » par son coach). Le client ne peut pas se l'attribuer :
+--   seule la règle « coach : ses clients » permet de modifier une fiche, et le paiement passe par le serveur (stripe-webhook).
+-- · compartiment privé « guides » : le PDF n'est lu que par un lien signé, donné par la fonction guide-vegetal après vérification.
+
+alter table public.offres add column if not exists guide_vegetal boolean not null default false;
+grant insert (guide_vegetal), update (guide_vegetal) on public.offres to authenticated;
+
+alter table public.offres drop constraint if exists offres_unique_sans_option;
+alter table public.offres add constraint offres_unique_sans_option check (
+  periodicite <> 'unique'
+  or (not acces_appli and not nutrition and videos_mois = 0 and essai_jours = 0 and (seances > 0 or guide_vegetal))
+);
+
+alter table public.clients add column if not exists guide_vegetal boolean not null default false;
+
+-- PDF du guide : privé, 50 Mo au plus. Personne ne le lit directement (aucune règle de lecture) : uniquement par lien signé.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('guides', 'guides', false, 52428800, array['application/pdf'])
+on conflict (id) do nothing;
+
+
+-- ===== 20261219000000_groupes_defi.sql =====
+-- Groupes de clients du coach (ex. « Groupe du mardi ») pour cocher d'un coup les participants d'un défi.
+-- Le coach seul les lit et les modifie ; ils le suivent sur téléphone et ordinateur.
+-- Uniquement des ajouts. Peut être collé deux fois sans rien casser.
+
+create table if not exists public.groupes_clients (
+  id uuid primary key default gen_random_uuid(),
+  coach_id uuid not null references public.coachs (id) on delete cascade,
+  nom text not null check (length(trim(nom)) between 1 and 40),
+  -- Les clients du groupe. Un client parti depuis est simplement ignoré à l'affichage.
+  membres uuid[] not null default '{}' check (cardinality(membres) <= 500),
+  cree_le timestamptz not null default now(),
+  unique (coach_id, nom)
+);
+create index if not exists groupes_clients_coach_idx on public.groupes_clients (coach_id);
+
+alter table public.groupes_clients enable row level security;
+drop policy if exists "coach : ses groupes" on public.groupes_clients;
+create policy "coach : ses groupes" on public.groupes_clients for all
+  using (coach_id = public.mon_coach_id()) with check (coach_id = public.mon_coach_id());
+
+revoke all on public.groupes_clients from public, anon, authenticated;
+grant select, insert, update, delete on public.groupes_clients to authenticated;
