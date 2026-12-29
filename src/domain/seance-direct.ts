@@ -43,6 +43,10 @@ export interface ExerciceDirect {
   recuperationS?: number;
   /** Exercices enchaînés (biset, superset…) : même groupe, exercices qui se suivent. */
   groupe?: GroupeLigne;
+  /** Séance copiée d'un autre client : ce qu'il a fait, en repère (« Jean-Yves : 4 × 10 à 60 kg »). */
+  reference?: string;
+  /** Séance copiée : l'autre client avait une charge, celui-ci en attend une aussi. */
+  chargeAttendue?: boolean;
   series: SerieDirecte[];
 }
 
@@ -56,6 +60,8 @@ export interface SeanceDirecte {
   planificationId?: string;
   /** Séance notée après coup (« hier ») : le jour, à Paris. Pas de chrono ni de repos mesuré. */
   jour?: string;
+  /** Séance copiée d'un autre client : l'heure de fin de sa séance (ms). Début et fin restent les siens. */
+  fin?: number;
   exercices: ExerciceDirect[];
 }
 
@@ -74,7 +80,9 @@ export const titreMaSeance = (ms: number) => `Ma séance · ${jourLong(ms)}`;
  * Début et fin envoyés : en direct, l'heure réelle ; après coup, midi ce jour-là (heure de Paris) plus la durée dite.
  * `midi` est l'instant de midi du jour, calculé par l'appelant.
  */
-export function horaires(s: Pick<SeanceDirecte, 'debut' | 'jour'>, maintenant: number, dureeMin: number | undefined, midi?: number): { debut: number; fin: number } {
+export function horaires(s: Pick<SeanceDirecte, 'debut' | 'jour' | 'fin'>, maintenant: number, dureeMin: number | undefined, midi?: number): { debut: number; fin: number } {
+  // Séance copiée : faite ensemble, aux mêmes heures.
+  if (s.fin !== undefined) return { debut: s.debut, fin: Math.max(s.fin, s.debut) };
   if (!s.jour || midi === undefined) return { debut: s.debut, fin: maintenant };
   const d = Math.min(Math.max(Math.round(dureeMin ?? 60), 1), 600);
   return { debut: midi, fin: midi + d * 60000 };
@@ -115,6 +123,76 @@ export function depuisSeance(
           groupe: groupe ?? l.groupe,
           series: Array.from({ length: Math.min(Math.max(l.series, 1), 10) }, () => serieVide(nouvelId)),
         }));
+      }),
+    ),
+  };
+}
+
+const texteValeur = (m: Mesure, v: number) => (m === 'duree' ? String(Math.round(v)) : v.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }));
+
+/**
+ * Copier une séance déjà enregistrée pour un autre client (séance faite à deux) : mêmes exercices dans le même ordre,
+ * mêmes séries, répétitions, durées et repos, mêmes biset. Les charges restent vides : chacun a les siennes, le coach
+ * les tape. Ce que l'autre client a fait reste affiché en repère. La séance garde le jour et les heures de l'originale.
+ * Tous les exercices partent comme « ajoutés » : la copie ne touche pas au programme de l'autre client.
+ */
+export function depuisRealisation(
+  clientId: string,
+  r: Pick<RealisationLue, 'debut' | 'fin' | 'seanceTitre' | 'series' | 'noms'>,
+  nouvelId: () => string,
+  opts: { prenomSource: string; catalogue?: Exercice[]; seanceSource?: Pick<Seance, 'blocs'>; cycleId?: string; titre?: string },
+): SeanceDirecte {
+  const parId = new Map((opts.catalogue ?? []).map((e) => [e.id, e]));
+  // Groupes et ordre de la séance d'origine, quand on la connaît.
+  const infos = new Map<string, { rang: number; groupe?: GroupeLigne }>();
+  let rang = 0;
+  for (const b of deplierGroupes(opts.seanceSource?.blocs ?? [])) {
+    const groupeBloc: GroupeLigne | undefined = blocEnchaine(b) && b.lignes.length > 1 ? { id: b.id, format: b.format as GroupeLigne['format'] } : undefined;
+    for (const l of b.lignes) infos.set(l.id, { rang: rang++, groupe: groupeBloc ?? l.groupe });
+  }
+  const lignes: string[] = [];
+  for (const x of r.series) if (!lignes.includes(x.ligneId)) lignes.push(x.ligneId);
+  const ordre = lignes.map((l, i) => ({ l, cle: infos.get(l)?.rang ?? rang + i })).sort((a, b) => a.cle - b.cle);
+  // Nouveaux identifiants de groupe : la copie ne partage rien avec la séance de l'autre client.
+  const groupes = new Map<string, string>();
+  const debut = Date.parse(r.debut);
+  const fin = Date.parse(r.fin);
+  return {
+    clientId,
+    titre: opts.titre ?? r.seanceTitre,
+    debut,
+    fin,
+    jour: jourParis(r.fin),
+    cycleId: opts.cycleId,
+    exercices: normaliserGroupes(
+      ordre.map(({ l }) => {
+        const series = r.series.filter((x) => x.ligneId === l).sort((a, b) => a.index - b.index);
+        const exerciceId = series[0].exerciceId;
+        const cases = [...new Set(series.flatMap((x) => Object.keys(x.valeurs) as Mesure[]))];
+        const exercice: Exercice = parId.get(exerciceId) ?? {
+          id: exerciceId,
+          nom: r.noms[l] ?? 'Exercice',
+          mesures: cases.filter((m) => MESURES_SAISIES.includes(m)).slice(0, 2),
+        };
+        const g = infos.get(l)?.groupe;
+        if (g && !groupes.has(g.id)) groupes.set(g.id, nouvelId());
+        const texte = resumeSeries(series.map((x) => x.valeurs));
+        return {
+          ligneId: nouvelId(),
+          exercice,
+          prevu: false,
+          groupe: g ? { id: groupes.get(g.id)!, format: g.format } : undefined,
+          reference: texte ? `${opts.prenomSource} : ${texte}` : undefined,
+          chargeAttendue: series.some((x) => x.valeurs.charge !== undefined) && mesuresDe(exercice).includes('charge') ? true : undefined,
+          series: series.map((x) => {
+            const valeurs: SerieDirecte['valeurs'] = {};
+            for (const m of mesuresDe(exercice)) {
+              const v = x.valeurs[m];
+              if (m !== 'charge' && v !== undefined) valeurs[m] = texteValeur(m, v);
+            }
+            return { id: nouvelId(), valeurs, faite: false, reposS: x.reposS };
+          }),
+        };
       }),
     ),
   };
@@ -344,6 +422,10 @@ export function construireEnvoi(
     ),
   };
 }
+
+/** Séance copiée : séries notées sans charge alors que l'autre client en avait une (le coach a oublié de la taper). */
+export const seriesSansCharge = (s: SeanceDirecte) =>
+  s.exercices.reduce((n, e) => n + (e.chargeAttendue ? e.series.filter((x) => compte(x, mesuresDe(e.exercice)) && lireNombre(x.valeurs.charge) === undefined).length : 0), 0);
 
 export const nbSeriesNotees = (s: SeanceDirecte) => s.exercices.reduce((n, e) => n + e.series.filter((x) => compte(x, mesuresDe(e.exercice))).length, 0);
 

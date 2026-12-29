@@ -3,7 +3,7 @@
 // du catalogue, et pour chaque série saisit la charge et les répétitions (ou la durée). Le repos se chronomètre tout
 // seul entre deux séries cochées. À la fin, la séance part dans l'historique et les progrès du client.
 // La saisie est gardée sur le téléphone à chaque geste : une coupure ou un appel ne fait rien perdre.
-import { Check, ChevronLeft, Link2, Plus, Search, Timer, Trash2, Unlink, X } from '@/ui/icones';
+import { Check, ChevronLeft, ChevronRight, Copy, Link2, Plus, Search, Timer, Trash2, Unlink, X } from '@/ui/icones';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import { depot } from '@/data';
 import { entrainement } from '@/data/entrainement';
 import { heureParis } from '@/domain/activites';
 import { ajouterJours, aujourdhuiParis, prescriptionClient, titreClient } from '@/domain/entrainement';
-import type { EspaceEntrainement } from '@/domain/entrainement-etat';
+import type { EspaceEntrainement, RealisationLue } from '@/domain/entrainement-etat';
 import { familles, lireDate, rechercherExercices } from '@/domain/programmes';
 import {
   ajouterExercice,
@@ -22,6 +22,7 @@ import {
   cocher,
   construireEnvoi,
   delierDuSuivant,
+  depuisRealisation,
   depuisSeance,
   derniereFaite,
   derniereFois,
@@ -37,12 +38,13 @@ import {
   retirerSerie,
   saisir,
   seanceVierge,
+  seriesSansCharge,
   titreMaSeance,
   type BilanDirect,
   type ExerciceDirect,
   type SeanceDirecte,
 } from '@/domain/seance-direct';
-import type { Exercice, Seance } from '@/domain/types';
+import type { ClientResume, Exercice, Seance } from '@/domain/types';
 import { ecrireBrouillon, libererBrouillon, lireBrouillon } from '@/lib/brouillon';
 import { nouvelId } from '@/lib/identifiant';
 import { maintenantMs } from '@/lib/temps';
@@ -139,6 +141,10 @@ export function SeanceEnDirect({
         erreur={espace.erreur}
         onQuitter={onQuitter}
         onVierge={(jour) => demarrer(seanceVierge(clientId, maintenantMs(), cycleEnCours), jour)}
+        coachId={coachId}
+        clientId={clientId}
+        cycleId={cycleEnCours}
+        onCopie={(seance) => demarrer(seance)}
         onSeance={(s, jour) =>
           demarrer(
             depuisSeance(clientId, s, maintenantMs(), nouvelId, {
@@ -196,6 +202,10 @@ function Depart({
   onQuitter,
   onVierge,
   onSeance,
+  coachId,
+  clientId,
+  cycleId,
+  onCopie,
 }: {
   prenom: string;
   espace: EspaceEntrainement | null;
@@ -203,7 +213,12 @@ function Depart({
   onQuitter: () => void;
   onVierge: (jour?: string) => void;
   onSeance: (s: Seance, jour?: string) => void;
+  coachId: string;
+  clientId: string;
+  cycleId?: string;
+  onCopie: (s: SeanceDirecte) => void;
 }) {
+  const [copie, setCopie] = useState(false);
   const insets = useSafeAreaInsets();
   const pourClient = useContext(PourClient);
   const enCours = espace?.cycle;
@@ -282,6 +297,34 @@ function Depart({
             <Text style={styles.doux}>{pourClient ? 'Tu ajoutes tes exercices un par un.' : 'Tu ajoutes les exercices au fil de la séance.'}</Text>
           </View>
         </Pressable>
+
+        {/* Séance faite à deux : le coach reprend celle de l'autre client et tape les charges de celui-ci. */}
+        {!pourClient && (
+          <Pressable accessibilityRole="button" onPress={() => setCopie(true)} style={({ pressed }) => [styles.choix, pressed && { opacity: 0.85 }]}>
+            <View style={styles.choixIcone}>
+              <Copy size={20} color={nuit.texte} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.choixTitre}>Copier la séance d’un autre client</Text>
+              <Text style={styles.doux}>Séance faite à deux : tu reprends tout et tu tapes les charges de {prenom}.</Text>
+            </View>
+          </Pressable>
+        )}
+        {!pourClient && (
+          <Modal visible={copie} animationType="slide" transparent onRequestClose={() => setCopie(false)}>
+            <ChoixCopie
+              coachId={coachId}
+              clientId={clientId}
+              prenom={prenom}
+              cycleId={cycleId}
+              onChoisir={(s) => {
+                setCopie(false);
+                onCopie(s);
+              }}
+              onFermer={() => setCopie(false)}
+            />
+          </Modal>
+        )}
 
         <Text style={styles.groupe}>{pourClient ? 'Ou une séance de mon programme' : 'Ou une séance de son programme'}</Text>
         {erreur && <Text style={styles.erreur}>{erreur}</Text>}
@@ -411,7 +454,7 @@ function EnCours({
       <DefilementClavier ref={defilement} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200, gap: 12 }} keyboardShouldPersistTaps="handled">
         <View style={{ marginTop: 6 }}>
           <Text style={styles.kicker}>
-            {s.jour ? 'Après coup' : pourClient ? 'Ma séance' : 'Séance en direct'} · {s.exercices.length} exercice{s.exercices.length > 1 ? 's' : ''}
+            {s.fin !== undefined ? `Copiée · ${jourLong(s.jour!)}` : s.jour ? 'Après coup' : pourClient ? 'Ma séance' : 'Séance en direct'} · {s.exercices.length} exercice{s.exercices.length > 1 ? 's' : ''}
           </Text>
           <TextInput
             value={s.titre}
@@ -544,6 +587,7 @@ function CarteExercice({
           )}
           <Text style={styles.nom}>{e.exercice.nom}</Text>
           {e.prescription ? <Text style={styles.petit}>Prévu : {e.prescription}</Text> : null}
+          {e.reference ? <Text style={styles.petit}>{e.reference}</Text> : null}
           <Text style={styles.avant}>
             {avant ? (
               <>
@@ -780,6 +824,160 @@ function ChoixExerciceDirect({
   );
 }
 
+// ---------- Copier la séance d'un autre client (séance faite à deux) ----------
+
+const dateCopie = (iso: string) =>
+  new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }) +
+  ' · ' +
+  heure(Date.parse(iso));
+
+function ChoixCopie({
+  coachId,
+  clientId,
+  prenom,
+  cycleId,
+  onChoisir,
+  onFermer,
+}: {
+  coachId: string;
+  clientId: string;
+  prenom: string;
+  cycleId?: string;
+  onChoisir: (s: SeanceDirecte) => void;
+  onFermer: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const clients = useCharger(() => depot.clientsDuCoach(coachId), `copie-clients-${coachId}`);
+  const [recherche, setRecherche] = useState('');
+  const [source, setSource] = useState<ClientResume>();
+  const [seances, setSeances] = useState<{ liste?: RealisationLue[]; erreur?: string }>({});
+  const [copie, setCopie] = useState<{ id?: string; erreur?: string }>({});
+
+  const autres = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    return (clients.donnee ?? [])
+      .filter((c) => c.id !== clientId && (!q || `${c.prenom} ${c.nom}`.toLowerCase().includes(q)))
+      .sort((a, b) => (b.derniereSeance?.fin ?? '').localeCompare(a.derniereSeance?.fin ?? '') || a.prenom.localeCompare(b.prenom, 'fr'));
+  }, [clients.donnee, clientId, recherche]);
+
+  async function choisirClient(c: ClientResume) {
+    setSource(c);
+    setSeances({});
+    try {
+      const { realisations } = await entrainement.resultats(c.id);
+      setSeances({ liste: realisations.filter((r) => r.series.length > 0).slice(0, 15) });
+    } catch (e) {
+      setSeances({ erreur: messageErreur(e) });
+    }
+  }
+
+  async function copier(r: RealisationLue) {
+    if (!source || copie.id) return;
+    setCopie({ id: r.id });
+    try {
+      // Le catalogue donne les cases de chaque exercice ; la séance d'origine, l'ordre et les bisets.
+      const [catalogue, origine] = await Promise.all([depot.catalogue().catch(() => undefined), entrainement.seance(r.seanceId).catch(() => undefined)]);
+      onChoisir(
+        depuisRealisation(clientId, r, nouvelId, {
+          prenomSource: source.prenom,
+          catalogue,
+          seanceSource: origine?.seance,
+          cycleId,
+          titre: titreClient(r.seanceTitre),
+        }),
+      );
+    } catch (e) {
+      setCopie({ erreur: messageErreur(e) });
+    }
+  }
+
+  return (
+    <View style={styles.voileBas}>
+      <View style={[styles.feuille, { paddingBottom: insets.bottom + 12, marginTop: insets.top + 40 }]}>
+        <View style={styles.poignee} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <Text style={[styles.titre, { fontSize: 30, flex: 1 }]} numberOfLines={1}>
+            {source ? `Séances de ${source.prenom}` : 'Copier une séance'}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={source ? () => setSource(undefined) : onFermer} hitSlop={12}>
+            <Text style={styles.lien}>{source ? 'Retour' : 'Fermer'}</Text>
+          </Pressable>
+        </View>
+        {!source ? (
+          <>
+            <Text style={[styles.doux, { marginTop: 4 }]}>Avec qui {prenom} a fait sa séance ?</Text>
+            <View style={styles.recherche}>
+              <Search size={18} color={nuit.doux} />
+              <TextInput
+                value={recherche}
+                onChangeText={setRecherche}
+                placeholder="Prénom du client"
+                placeholderTextColor={nuit.propose}
+                autoCorrect={false}
+                accessibilityLabel="Rechercher un client"
+                style={styles.rechercheChamp}
+              />
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+              {clients.erreur && <Text style={styles.erreur}>{clients.erreur}</Text>}
+              {!clients.donnee && !clients.erreur && <ActivityIndicator color={nuit.texte} style={{ marginTop: 20 }} />}
+              {clients.donnee && !autres.length && <Text style={[styles.doux, { marginTop: 16 }]}>Aucun autre client.</Text>}
+              {autres.map((c) => (
+                <Pressable
+                  key={c.id}
+                  accessibilityRole="button"
+                  onPress={() => choisirClient(c)}
+                  style={({ pressed }) => [styles.resultat, pressed && { backgroundColor: nuit.surface }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.resultatNom}>
+                      {c.prenom} {c.nom}
+                    </Text>
+                    {c.derniereSeance && (
+                      <Text style={styles.petit} numberOfLines={1}>
+                        Dernière séance : {titreClient(c.derniereSeance.titre)} · {new Date(c.derniereSeance.fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' })}
+                      </Text>
+                    )}
+                  </View>
+                  <ChevronRight size={18} color={nuit.doux} />
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        ) : (
+          <ScrollView contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 10 }}>
+            <Text style={styles.doux}>
+              Tout est repris : exercices, bisets, séries, répétitions, repos et heures. Les charges de {source.prenom} restent en repère, tu tapes celles de {prenom}.
+            </Text>
+            {seances.erreur && <Text style={styles.erreur}>{seances.erreur}</Text>}
+            {!seances.liste && !seances.erreur && <ActivityIndicator color={nuit.texte} style={{ marginTop: 20 }} />}
+            {seances.liste && !seances.liste.length && <Text style={styles.doux}>{source.prenom} n’a pas encore de séance enregistrée.</Text>}
+            {seances.liste?.map((r) => {
+              const nb = new Set(r.series.map((x) => x.ligneId)).size;
+              return (
+                <Pressable
+                  key={r.id}
+                  accessibilityRole="button"
+                  disabled={!!copie.id}
+                  onPress={() => copier(r)}
+                  style={({ pressed }) => [styles.carte, pressed && { opacity: 0.85 }]}
+                >
+                  <Text style={styles.nom}>{titreClient(r.seanceTitre)}</Text>
+                  <Text style={styles.petit}>
+                    {dateCopie(r.debut)} · {nb} exercice{nb > 1 ? 's' : ''} · {r.series.length} série{r.series.length > 1 ? 's' : ''}
+                  </Text>
+                  {copie.id === r.id && <ActivityIndicator color={nuit.texte} style={{ marginTop: 6, alignSelf: 'flex-start' }} />}
+                </Pressable>
+              );
+            })}
+            {copie.erreur && <Text style={styles.erreur}>{copie.erreur}</Text>}
+          </ScrollView>
+        )}
+      </View>
+    </View>
+  );
+}
+
 // ---------- Fin : ressenti, mot au client, enregistrement ----------
 
 function Fin({
@@ -805,7 +1003,9 @@ function Fin({
   const [envoi, setEnvoi] = useState<'saisie' | 'envoi' | 'fait'>('saisie');
   const [erreur, setErreur] = useState<string>();
   const [maintenantFin] = useState(maintenantMs);
-  const jour = brouillon.seance.jour;
+  const copiee = brouillon.seance.fin !== undefined;
+  const jour = copiee ? undefined : brouillon.seance.jour;
+  const sansCharge = seriesSansCharge(brouillon.seance);
   // Après coup : midi ce jour-là, plus la durée dite par le client.
   const { debut: debutMs, fin: finMs } = horaires(brouillon.seance, maintenantFin, Number(duree) || undefined, jour ? Date.parse(heureParis(jour, 12)) : undefined);
   const donnees = useMemo(
@@ -919,6 +1119,11 @@ function Fin({
               style={styles.note}
             />
           </>
+        )}
+        {!fait && sansCharge > 0 && (
+          <Text style={styles.erreur}>
+            {sansCharge} série{sansCharge > 1 ? 's' : ''} sans charge : reprends la séance pour taper les charges de {prenom}.
+          </Text>
         )}
         {erreur && <Text style={styles.erreur}>{erreur}</Text>}
       </DefilementClavier>
