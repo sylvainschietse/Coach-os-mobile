@@ -54,6 +54,8 @@ export interface SeanceDirecte {
   seanceId?: string;
   cycleId?: string;
   planificationId?: string;
+  /** Séance notée après coup (« hier ») : le jour, à Paris. Pas de chrono ni de repos mesuré. */
+  jour?: string;
   exercices: ExerciceDirect[];
 }
 
@@ -65,6 +67,18 @@ export function mesuresDe(e: Pick<Exercice, 'mesures'>): Mesure[] {
 
 const jourLong = (ms: number) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 export const titreDirect = (ms: number) => `Séance en direct · ${jourLong(ms)}`;
+/** Titre de la séance notée par le client lui-même. */
+export const titreMaSeance = (ms: number) => `Ma séance · ${jourLong(ms)}`;
+
+/**
+ * Début et fin envoyés : en direct, l'heure réelle ; après coup, midi ce jour-là (heure de Paris) plus la durée dite.
+ * `midi` est l'instant de midi du jour, calculé par l'appelant.
+ */
+export function horaires(s: Pick<SeanceDirecte, 'debut' | 'jour'>, maintenant: number, dureeMin: number | undefined, midi?: number): { debut: number; fin: number } {
+  if (!s.jour || midi === undefined) return { debut: s.debut, fin: maintenant };
+  const d = Math.min(Math.max(Math.round(dureeMin ?? 60), 1), 600);
+  return { debut: midi, fin: midi + d * 60000 };
+}
 
 /** Une séance vierge compte dans le cycle en cours du client, s'il en a un. */
 export function seanceVierge(clientId: string, debut: number, cycleId?: string): SeanceDirecte {
@@ -239,7 +253,8 @@ export function cocher(s: SeanceDirecte, ligneId: string, serieId: string, maint
             .slice(0, i)
             .filter((x) => x.faite && x.faiteA !== undefined)
             .at(-1);
-    const ecoule = avant ? Math.round((maintenant - avant.faiteA!) / 1000) : undefined;
+    // Après coup, le temps entre deux coches ne dit rien du repos pris.
+    const ecoule = avant && !s.jour ? Math.round((maintenant - avant.faiteA!) / 1000) : undefined;
     const reposS = serie.reposS ?? (ecoule !== undefined && ecoule >= 0 && ecoule <= REPOS_MAX_S ? ecoule : undefined);
     const vide = !Object.values(serie.valeurs).some((v) => v?.trim());
     const valeurs = vide && i > 0 ? { ...e.series[i - 1].valeurs } : serie.valeurs;

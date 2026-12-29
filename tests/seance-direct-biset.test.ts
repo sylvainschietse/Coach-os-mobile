@@ -1,7 +1,7 @@
 // Séance en direct : lier deux exercices en biset (ou plus) pendant la séance, et le repos qui va avec.
 import { describe, expect, it } from 'vitest';
 
-import { ajouterExercice, cocher, construireEnvoi, enregistrerDirect, delierDuSuivant, depuisSeance, derniereFaite, lierAuSuivant, placeDansGroupe, retirerExercice, seanceVierge } from '../src/domain/seance-direct';
+import { ajouterExercice, cocher, construireEnvoi, enregistrerDirect, horaires, type SeanceDirecte, delierDuSuivant, depuisSeance, derniereFaite, lierAuSuivant, placeDansGroupe, retirerExercice, seanceVierge } from '../src/domain/seance-direct';
 import type { Etat } from '../src/domain/entrainement-etat';
 import type { Exercice, Seance } from '../src/domain/types';
 
@@ -95,5 +95,16 @@ describe('lier des exercices en direct', () => {
     const lignes = suite.seances[0].blocs[0].lignes;
     expect(lignes[0].groupe?.format).toBe('Triset');
     expect(lignes[0].groupe?.id).toBe(lignes[1].groupe?.id);
+  });
+
+  it('après coup (hier) : pas de repos mesuré, midi ce jour-là plus la durée dite', () => {
+    let s: SeanceDirecte = { ...ajouterExercice(seanceVierge('jy', T0), hip, id), jour: '2026-12-28' };
+    s = { ...s, exercices: s.exercices.map((e) => ({ ...e, series: [e.series[0], { id: 'x2', valeurs: {}, faite: false }] })) };
+    s = cocher(s, s.exercices[0].ligneId, s.exercices[0].series[0].id, T0);
+    s = cocher(s, s.exercices[0].ligneId, 'x2', T0 + 20_000);
+    expect(s.exercices[0].series[1].reposS).toBeUndefined();
+    const midi = Date.parse('2026-12-28T11:00:00Z');
+    expect(horaires(s, T0, 45, midi)).toEqual({ debut: midi, fin: midi + 45 * 60000 });
+    expect(horaires({ debut: T0 }, T0 + 1000, 45)).toEqual({ debut: T0, fin: T0 + 1000 });
   });
 });

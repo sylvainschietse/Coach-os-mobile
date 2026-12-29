@@ -210,10 +210,27 @@ describe('cloisonnement', () => {
     ).rejects.toThrow(/hors de ton dossier/);
   });
 
-  it('la cliente ne peut pas l’appeler elle-même', async () => {
+  it('la cliente note sa propre séance (hier, en biset) : rangée chez son coach, lien gardé', async () => {
+    const hier = new Date(maintenant.getTime() - 26 * 3600e3);
+    const g = { id: 'biset-lea', format: 'Biset' };
+    const r = await envoyer(ids.userLea, {
+      ...base(5, { debut: new Date(hier.getTime() - 3600e3).toISOString(), fin: hier.toISOString() }),
+      exercices: [
+        { ligneId: uuid('c0000000', 5), exerciceId: ids.presse, groupe: g, series: [{ id: uuid('d0000000', 21), valeurs: { charge: 50, repetitions: 10 } }] },
+        { ligneId: uuid('c0000000', 55), exerciceId: ids.tirage, groupe: g, series: [{ id: uuid('d0000000', 25), valeurs: { charge: 40, repetitions: 10 } }] },
+      ],
+    });
+    expect(r.rows[0].r).toBe('enregistree');
+    const real = await db.query<{ coach_id: string; client_id: string }>(`select coach_id, client_id from public.realisations where id = $1`, [uuid('a0000000', 5)]);
+    expect(real.rows[0]).toEqual({ coach_id: ids.coach1, client_id: ids.lea });
+    const lignes = await db.query<{ groupe: { id: string; format: string } }>(`select groupe from public.lignes where id in ($1, $2)`, [uuid('c0000000', 5), uuid('c0000000', 55)]);
+    expect(lignes.rows.map((x) => x.groupe)).toEqual([g, g]);
+  });
+
+  it('la cliente ne peut pas noter la séance d’un autre client', async () => {
     await expect(
-      envoyer(ids.userLea, base(5, { exercices: [{ ligneId: uuid('c0000000', 5), exerciceId: ids.presse, series: [{ id: uuid('d0000000', 21), valeurs: { charge: 50 } }] }] })),
-    ).rejects.toThrow(/Réservé au coach/);
+      envoyer(ids.userLea, base(15, { clientId: ids.thomas, exercices: [{ ligneId: uuid('c0000000', 15), exerciceId: ids.presse, series: [{ id: uuid('d0000000', 31), valeurs: { charge: 50 } }] }] })),
+    ).rejects.toThrow(/Réservé au coach ou au client/);
   });
 
   it('refuse un exercice du catalogue d’un autre coach', async () => {
