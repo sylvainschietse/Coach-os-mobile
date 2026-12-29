@@ -4,6 +4,8 @@
 import type { Bloc, FormatBloc, GroupeLigne, LignePrescription } from './types';
 
 type Enchainement = GroupeLigne['format'];
+/** Les lignes d'une séance prévue, comme les exercices de la séance en direct : tout ce qui porte un groupe. */
+type AvecGroupe = { groupe?: GroupeLigne };
 const FORMATS: Enchainement[] = ['Biset', 'Superset', 'Triset', 'Circuit'];
 
 /** Relit le groupe stocké en base ; tout autre contenu est ignoré. */
@@ -24,7 +26,7 @@ export const blocEnchaine = (b: Pick<Bloc, 'format'>) => !!b.format && b.format 
  * Remet les groupes en ordre : un groupe ne garde que des lignes qui se suivent (une seconde série de lignes reçoit
  * son propre identifiant), et un groupe d'un seul exercice disparaît.
  */
-export function normaliserGroupes(lignes: LignePrescription[]): LignePrescription[] {
+export function normaliserGroupes<L extends AvecGroupe>(lignes: L[]): L[] {
   const vus = new Set<string>();
   const sortie = lignes.map((l) => ({ ...l }));
   let i = 0;
@@ -48,12 +50,12 @@ export function normaliserGroupes(lignes: LignePrescription[]): LignePrescriptio
 }
 
 /** Associe l'exercice `i` au suivant (et à leurs groupes s'ils en ont déjà un). */
-export function associerAuSuivant(lignes: LignePrescription[], i: number, nouvelId: () => string): LignePrescription[] {
+export function associerAuSuivant<L extends AvecGroupe>(lignes: L[], i: number, nouvelId: () => string): L[] {
   if (i < 0 || i + 1 >= lignes.length) return lignes;
   const a = lignes[i].groupe;
   const b = lignes[i + 1].groupe;
   const id = a?.id ?? b?.id ?? nouvelId();
-  const membres = (l: LignePrescription, k: number) => k === i || k === i + 1 || (a && l.groupe?.id === a.id) || (b && l.groupe?.id === b.id);
+  const membres = (l: L, k: number) => k === i || k === i + 1 || (a && l.groupe?.id === a.id) || (b && l.groupe?.id === b.id);
   const n = lignes.filter(membres).length;
   const format = a?.format ?? b?.format ?? formatParDefaut(n);
   // Deux exercices ou trois : le format suit le nombre, tant que le coach ne l'a pas changé pour autre chose.
@@ -62,7 +64,7 @@ export function associerAuSuivant(lignes: LignePrescription[], i: number, nouvel
 }
 
 /** Sort l'exercice `i` de son groupe ; le reste du groupe reste associé s'il compte encore deux exercices. */
-export function dissocier(lignes: LignePrescription[], i: number): LignePrescription[] {
+export function dissocier<L extends AvecGroupe>(lignes: L[], i: number): L[] {
   if (!lignes[i]?.groupe) return lignes;
   return normaliserGroupes(lignes.map((l, k) => (k === i ? { ...l, groupe: undefined } : l)));
 }

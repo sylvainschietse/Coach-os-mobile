@@ -3,8 +3,9 @@
 // chaque série saisit la charge, les répétitions (ou la durée)… Le repos se chronomètre tout seul entre deux séries
 // cochées et reste modifiable. Fonctions pures : l'écran, la démo et le serveur partagent ces règles.
 import { jourParis } from './entrainement';
+import { associerAuSuivant, blocEnchaine, deplierGroupes, dissocier, formatParDefaut, normaliserGroupes } from './groupes';
 import { RefusEntrainement, type Etat, type RealisationLue, type RealisationStockee, type SeanceStockee } from './entrainement-etat';
-import type { Exercice, LignePrescription, Mesure, Seance, Valeurs } from './types';
+import type { Exercice, GroupeLigne, LignePrescription, Mesure, Seance, Valeurs } from './types';
 
 /** Ce qu'on saisit sur une série : deux cases au plus, dans l'ordre. */
 export const MESURES_SAISIES: Mesure[] = ['charge', 'repetitions', 'duree', 'distance', 'calories', 'watts'];
@@ -40,6 +41,8 @@ export interface ExerciceDirect {
   /** « 3 × 10–12 · récup 1:30 », pour un exercice prévu. */
   prescription?: string;
   recuperationS?: number;
+  /** Exercices enchaînés (biset, superset…) : même groupe, exercices qui se suivent. */
+  groupe?: GroupeLigne;
   series: SerieDirecte[];
 }
 
@@ -85,15 +88,20 @@ export function depuisSeance(
     seanceId: seance.id,
     cycleId: opts.cycleId,
     planificationId: opts.planificationId,
-    exercices: seance.blocs.flatMap((b) =>
-      b.lignes.map((l) => ({
-        ligneId: l.id,
-        exercice: l.exercice,
-        prevu: true,
-        prescription: opts.prescription?.(l),
-        recuperationS: l.recuperationS,
-        series: Array.from({ length: Math.min(Math.max(l.series, 1), 10) }, () => serieVide(nouvelId)),
-      })),
+    // Un bloc enchaîné en entier (biset, circuit…) ou des exercices associés dans un bloc restent liés en direct.
+    exercices: normaliserGroupes(
+      deplierGroupes(seance.blocs).flatMap((b) => {
+        const groupe: GroupeLigne | undefined = blocEnchaine(b) && b.lignes.length > 1 ? { id: b.id, format: b.format as GroupeLigne['format'] } : undefined;
+        return b.lignes.map((l) => ({
+          ligneId: l.id,
+          exercice: l.exercice,
+          prevu: true,
+          prescription: opts.prescription?.(l),
+          recuperationS: l.recuperationS,
+          groupe: groupe ?? l.groupe,
+          series: Array.from({ length: Math.min(Math.max(l.series, 1), 10) }, () => serieVide(nouvelId)),
+        }));
+      }),
     ),
   };
 }
@@ -103,8 +111,44 @@ export function ajouterExercice(s: SeanceDirecte, exercice: Exercice, nouvelId: 
 }
 
 export function retirerExercice(s: SeanceDirecte, ligneId: string): SeanceDirecte {
-  return { ...s, exercices: s.exercices.filter((e) => e.ligneId !== ligneId) };
+  return { ...s, exercices: normaliserGroupes(s.exercices.filter((e) => e.ligneId !== ligneId)) };
 }
+
+/** Lie l'exercice au suivant : biset à deux, triset à trois, circuit au-delà. */
+export function lierAuSuivant(s: SeanceDirecte, ligneId: string, nouvelId: () => string): SeanceDirecte {
+  const i = s.exercices.findIndex((e) => e.ligneId === ligneId);
+  return i < 0 ? s : { ...s, exercices: associerAuSuivant(s.exercices, i, nouvelId) };
+}
+
+/** Sépare l'exercice du suivant : chaque morceau qui garde deux exercices reste lié. */
+export function delierDuSuivant(s: SeanceDirecte, ligneId: string, nouvelId: () => string): SeanceDirecte {
+  const i = s.exercices.findIndex((e) => e.ligneId === ligneId);
+  const a = s.exercices[i];
+  const b = s.exercices[i + 1];
+  if (!a?.groupe || b?.groupe?.id !== a.groupe.id) return s;
+  // Au début ou à la fin du groupe, on sort simplement l'exercice du bout ; au milieu, la suite reçoit un groupe neuf.
+  const membres = s.exercices.filter((e) => e.groupe?.id === a.groupe!.id);
+  if (membres[0].ligneId === a.ligneId) return { ...s, exercices: dissocier(s.exercices, i) };
+  if (membres.at(-1)!.ligneId === b.ligneId) return { ...s, exercices: dissocier(s.exercices, i + 1) };
+  const neuf = nouvelId();
+  return {
+    ...s,
+    exercices: normaliserGroupes(s.exercices.map((e, k) => (k > i && e.groupe?.id === a.groupe!.id ? { ...e, groupe: { id: neuf, format: a.groupe!.format } } : e))),
+  };
+}
+
+/** Place d'un exercice dans son groupe : « Biset », 1 sur 2. */
+export function placeDansGroupe(s: SeanceDirecte, ligneId: string): { format: GroupeLigne['format']; rang: number; total: number } | undefined {
+  const e = s.exercices.find((x) => x.ligneId === ligneId);
+  if (!e?.groupe) return undefined;
+  const membres = s.exercices.filter((x) => x.groupe?.id === e.groupe!.id);
+  if (membres.length < 2) return undefined;
+  // Biset ou triset suivent le nombre d'exercices (un triset coupé en deux redevient un biset).
+  const format = e.groupe.format === 'Biset' || e.groupe.format === 'Triset' ? formatParDefaut(membres.length) : e.groupe.format;
+  return { format, rang: membres.findIndex((x) => x.ligneId === ligneId) + 1, total: membres.length };
+}
+
+const membresDuGroupe = (s: SeanceDirecte, e: ExerciceDirect) => (e.groupe ? s.exercices.filter((x) => x.groupe?.id === e.groupe!.id) : [e]);
 
 const majExercice = (s: SeanceDirecte, ligneId: string, f: (e: ExerciceDirect) => ExerciceDirect): SeanceDirecte => ({
   ...s,
@@ -149,29 +193,52 @@ export function lireDuree(t: string): number | undefined {
 export const ecrireDuree = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 /** La dernière série cochée de la séance (tous exercices confondus), pour le chrono de repos. */
-export function derniereFaite(s: SeanceDirecte): { ligneId: string; serieId: string; numero: number; faiteA: number; nom: string } | undefined {
+export function derniereFaite(
+  s: SeanceDirecte,
+): { ligneId: string; serieId: string; numero: number; faiteA: number; nom: string; enchaine?: string; tour?: boolean } | undefined {
   let d: ReturnType<typeof derniereFaite>;
   for (const e of s.exercices)
     e.series.forEach((x, i) => {
       if (x.faite && x.faiteA !== undefined && (!d || x.faiteA > d.faiteA)) d = { ligneId: e.ligneId, serieId: x.id, numero: i + 1, faiteA: x.faiteA, nom: e.exercice.nom };
     });
+  if (!d) return d;
+  // Dans un biset, après le premier exercice on enchaîne sans repos : on dit lequel vient ensuite.
+  const e = s.exercices.find((x) => x.ligneId === d!.ligneId)!;
+  const membres = membresDuGroupe(s, e);
+  const k = membres.indexOf(e);
+  if (membres.length > 1 && k < membres.length - 1) d.enchaine = membres[k + 1].exercice.nom;
+  else if (membres.length > 1) d.tour = true;
   return d;
 }
 
 /**
  * Cocher une série : le repos est le temps écoulé depuis la série précédente du même exercice, quand elle a été
  * cochée avant (et pas il y a plus de 15 minutes). Une série cochée sans valeur reprend celles de la précédente.
+ * Dans un biset (ou superset, circuit…), on enchaîne sans repos : seul le premier exercice d'un tour en a un,
+ * compté depuis la fin du tour précédent.
  */
 export function cocher(s: SeanceDirecte, ligneId: string, serieId: string, maintenant: number): SeanceDirecte {
+  const lie = s.exercices.find((x) => x.ligneId === ligneId);
+  const membres = lie ? membresDuGroupe(s, lie) : [];
+  const rang = lie ? membres.indexOf(lie) : -1;
   return majExercice(s, ligneId, (e) => {
     const i = e.series.findIndex((x) => x.id === serieId);
     if (i < 0) return e;
     const serie = e.series[i];
     if (serie.faite) return { ...e, series: e.series.map((x) => (x.id === serieId ? { ...x, faite: false, faiteA: undefined } : x)) };
-    const avant = e.series
-      .slice(0, i)
-      .filter((x) => x.faite && x.faiteA !== undefined)
-      .at(-1);
+    const tourPrecedent =
+      membres.length > 1 && i > 0
+        ? Math.max(...membres.map((m) => m.series[i - 1]).map((x) => (x?.faite && x.faiteA !== undefined ? x.faiteA : -Infinity)))
+        : -Infinity;
+    const avant =
+      membres.length > 1
+        ? rang === 0 && tourPrecedent > -Infinity
+          ? { faiteA: tourPrecedent }
+          : undefined
+        : e.series
+            .slice(0, i)
+            .filter((x) => x.faite && x.faiteA !== undefined)
+            .at(-1);
     const ecoule = avant ? Math.round((maintenant - avant.faiteA!) / 1000) : undefined;
     const reposS = serie.reposS ?? (ecoule !== undefined && ecoule >= 0 && ecoule <= REPOS_MAX_S ? ecoule : undefined);
     const vide = !Object.values(serie.valeurs).some((v) => v?.trim());
@@ -215,7 +282,15 @@ export interface EnvoiDirect {
   seanceDirecteId: string;
   blocId: string;
   /** Le nom et les cases servent seulement à la démo ; le serveur relit l'exercice dans son catalogue. */
-  exercices: { ligneId: string; exerciceId: string; nom?: string; mesures?: Mesure[]; series: { id: string; valeurs: Valeurs; reposS?: number }[] }[];
+  exercices: {
+    ligneId: string;
+    exerciceId: string;
+    nom?: string;
+    mesures?: Mesure[];
+    /** Biset, superset… : gardé sur les exercices ajoutés pendant la séance, pour l'historique. */
+    groupe?: GroupeLigne;
+    series: { id: string; valeurs: Valeurs; reposS?: number }[];
+  }[];
 }
 
 /** Ce qui part vers la base : les séries cochées ou remplies, avec des valeurs ; une série cochée vide est gardée. */
@@ -236,18 +311,22 @@ export function construireEnvoi(
     planificationId: s.planificationId,
     seanceDirecteId: infos.seanceDirecteId,
     blocId: infos.blocId,
-    exercices: s.exercices
-      .map((e) => {
-        const m = mesuresDe(e.exercice);
-        return {
-          ligneId: e.ligneId,
-          exerciceId: e.exercice.id,
-          nom: e.exercice.nom,
-          mesures: m,
-          series: e.series.filter((x) => compte(x, m)).map((x) => ({ id: x.id, valeurs: valeursDe(x, m), reposS: x.reposS })),
-        };
-      })
-      .filter((e) => e.series.length > 0),
+    // Un exercice lié sans série notée ne part pas : celui qui reste seul n'est plus lié.
+    exercices: normaliserGroupes(
+      s.exercices
+        .map((e) => {
+          const m = mesuresDe(e.exercice);
+          return {
+            ligneId: e.ligneId,
+            exerciceId: e.exercice.id,
+            nom: e.exercice.nom,
+            mesures: m,
+            groupe: e.groupe,
+            series: e.series.filter((x) => compte(x, m)).map((x) => ({ id: x.id, valeurs: valeursDe(x, m), reposS: x.reposS })),
+          };
+        })
+        .filter((e) => e.series.length > 0),
+    ),
   };
 }
 
@@ -366,7 +445,8 @@ export function enregistrerDirect(
         {
           id: p.blocId,
           titre: 'Séance en direct',
-          lignes: ajouts.map((x) => {
+          // Seuls les exercices ajoutés y sont : un biset à moitié prévu n'y laisse pas d'exercice lié seul.
+          lignes: normaliserGroupes(ajouts).map((x) => {
             const reps = x.series.map((s) => s.valeurs.repetitions).filter((v): v is number => v !== undefined);
             const charges = x.series.map((s) => s.valeurs.charge).filter((v): v is number => v !== undefined);
             const [min, max] = reps.length ? [Math.min(...reps), Math.max(...reps)] : [undefined, undefined];
@@ -378,6 +458,7 @@ export function enregistrerDirect(
               repetitionsMax: max,
               repetitions: min === undefined ? undefined : min === max ? String(min) : `${min}–${max}`,
               chargeIndicative: charges.length ? Math.max(...charges) : undefined,
+              groupe: x.groupe,
             };
           }),
         },
