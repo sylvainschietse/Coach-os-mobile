@@ -62,16 +62,18 @@ const unRM = (m: Mouvement): ProtocoleTest => ({
 
 function resultats1RM(charge: number | undefined, reps: number | undefined, p: ProfilTest, m?: Mouvement): Resultat[] {
   if (charge === undefined || reps === undefined || reps < 1) return [];
-  const estimations = FORMULES_1RM.map((x) => x.f(charge, Math.min(reps, 15)));
+  // Une seule répétition : c'est le max lui-même, rien à estimer (certaines formules donneraient plus que la charge).
+  const mesure = reps === 1;
+  const estimations = mesure ? [charge] : FORMULES_1RM.map((x) => x.f(charge, Math.min(reps, 15)));
   const moyenne = estimations.reduce((a, b) => a + b, 0) / estimations.length;
-  const r: Resultat[] = [{ libelle: '1RM estimé (moyenne de 7 formules)', valeur: arrondir(moyenne), unite: 'kg', principal: true }];
+  const r: Resultat[] = [{ libelle: mesure ? '1RM mesuré (1 répétition)' : '1RM estimé (moyenne de 7 formules)', valeur: arrondir(moyenne), unite: 'kg', principal: true }];
   if (p.poids && m) {
     const rel = moyenne / p.poids;
     const s = p.sexe === 'femme' ? m.femme : m.homme;
     r[0] = { ...r[0], niveau: seuils(rel, s), repere: `${String(arrondir(rel, 2)).replace('.', ',')} fois son poids. Repère : ${String(s[1]).replace('.', ',')}, c’est bien ; ${String(s[2]).replace('.', ',')}, c’est excellent.` };
     r.push({ libelle: 'Force relative', valeur: arrondir(rel, 2), unite: '× poids du corps', decimales: 2 });
   }
-  r.push({ libelle: 'Fourchette des formules', valeur: arrondir(Math.min(...estimations)), unite: `à ${arrondir(Math.max(...estimations))} kg` });
+  if (!mesure) r.push({ libelle: 'Fourchette des formules', valeur: arrondir(Math.min(...estimations)), unite: `à ${arrondir(Math.max(...estimations))} kg` });
   for (const pct of [90, 80, 70]) r.push({ libelle: `Charge à ${pct} %`, valeur: arrondir((moyenne * pct) / 100 / 2.5, 0) * 2.5, unite: 'kg' });
   return r;
 }

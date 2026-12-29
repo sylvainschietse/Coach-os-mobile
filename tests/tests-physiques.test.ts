@@ -92,6 +92,11 @@ describe('formules', () => {
     expect(m).toBeLessThan(118);
   });
 
+  it('1RM : une seule répétition à 125 kg, c’est 125 kg (pas 127,5)', () => {
+    expect(principal('1rm-squat', { charge: 125, reps: 1 })).toBe(125);
+    expect(principal('1rm-libre', { charge: 125, reps: 1 })).toBe(125);
+  });
+
   it('Jackson-Pollock 3 plis homme : somme 60 mm à 30 ans ≈ 17,6 %', () => {
     expect(principal('jackson-pollock-3', { pectoral: 15, abdominal: 25, cuisse: 20 })).toBeCloseTo(17.6, 0);
   });
