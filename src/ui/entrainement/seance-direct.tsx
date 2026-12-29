@@ -3,7 +3,7 @@
 // du catalogue, et pour chaque série saisit la charge et les répétitions (ou la durée). Le repos se chronomètre tout
 // seul entre deux séries cochées. À la fin, la séance part dans l'historique et les progrès du client.
 // La saisie est gardée sur le téléphone à chaque geste : une coupure ou un appel ne fait rien perdre.
-import { Check, ChevronLeft, Plus, Search, Timer, Trash2, X } from '@/ui/icones';
+import { Check, ChevronLeft, Link2, Plus, Search, Timer, Trash2, Unlink, X } from '@/ui/icones';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,14 +20,17 @@ import {
   changerRepos,
   cocher,
   construireEnvoi,
+  delierDuSuivant,
   depuisSeance,
   derniereFaite,
   derniereFois,
   ecrireDuree,
   exercicesRecents,
   LIBELLES_MESURES,
+  lierAuSuivant,
   mesuresDe,
   nbSeriesNotees,
+  placeDansGroupe,
   retirerExercice,
   retirerSerie,
   saisir,
@@ -269,10 +272,13 @@ function EnCours({
   const derniere = derniereFaite(s);
   const exerciceRepos = derniere && s.exercices.find((e) => e.ligneId === derniere.ligneId);
   const repos = derniere && reposMasque !== derniere.serieId ? Math.max(0, Math.round((maintenant - derniere.faiteA) / 1000)) : undefined;
-  const cible = exerciceRepos?.recuperationS;
+  // Biset : le repos prévu vient après le tour, souvent noté sur un seul des exercices liés.
+  const cible =
+    exerciceRepos?.recuperationS ??
+    (exerciceRepos?.groupe ? s.exercices.find((x) => x.groupe?.id === exerciceRepos.groupe!.id && x.recuperationS)?.recuperationS : undefined);
   const sonne = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (derniere && cible && repos !== undefined && repos >= cible && sonne.current !== derniere.serieId) {
+    if (derniere && !derniere.enchaine && cible && repos !== undefined && repos >= cible && sonne.current !== derniere.serieId) {
       sonne.current = derniere.serieId;
       vibrer();
     }
@@ -322,9 +328,21 @@ function EnCours({
           />
         </View>
 
-        {s.exercices.map((e) => (
-          <CarteExercice key={e.ligneId} e={e} historique={historique} seance={s} onChanger={onChanger} />
-        ))}
+        {s.exercices.map((e, i) => {
+          const avant = s.exercices[i - 1];
+          return (
+            <View key={e.ligneId} style={{ gap: 12 }}>
+              {avant && (
+                <Liaison
+                  liee={!!avant.groupe && avant.groupe.id === e.groupe?.id}
+                  onLier={() => onChanger(lierAuSuivant(s, avant.ligneId, nouvelId))}
+                  onDelier={() => onChanger(delierDuSuivant(s, avant.ligneId, nouvelId))}
+                />
+              )}
+              <CarteExercice e={e} historique={historique} seance={s} onChanger={onChanger} />
+            </View>
+          );
+        })}
 
         <Pressable accessibilityRole="button" onPress={() => setAjout(true)} style={({ pressed }) => [styles.ajout, pressed && { opacity: 0.8 }]}>
           <Plus size={20} color={nuit.texte} />
@@ -335,13 +353,26 @@ function EnCours({
       {repos !== undefined && derniere && repos <= 15 * 60 && (
         <View style={[styles.repos, { bottom: insets.bottom + 92 }]}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.petit} numberOfLines={1}>
-              Repos depuis la série {derniere.numero} · {derniere.nom}
-            </Text>
-            <Text style={[styles.reposChiffre, cible && repos >= cible ? { color: nuit.vert } : null]}>
-              {chrono(repos)}
-              {cible ? <Text style={styles.reposCible}> / {ecrireDuree(cible)}</Text> : null}
-            </Text>
+            {derniere.enchaine ? (
+              <>
+                <Text style={styles.petit} numberOfLines={1}>
+                  Sans repos, enchaîne avec
+                </Text>
+                <Text style={[styles.nom, { marginTop: 2 }]} numberOfLines={1}>
+                  {derniere.enchaine}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.petit} numberOfLines={1}>
+                  {derniere.tour ? `Repos depuis la fin du tour ${derniere.numero}` : `Repos depuis la série ${derniere.numero} · ${derniere.nom}`}
+                </Text>
+                <Text style={[styles.reposChiffre, cible && repos >= cible ? { color: nuit.vert } : null]}>
+                  {chrono(repos)}
+                  {cible ? <Text style={styles.reposCible}> / {ecrireDuree(cible)}</Text> : null}
+                </Text>
+              </>
+            )}
           </View>
           <Pressable accessibilityRole="button" onPress={() => setReposMasque(derniere.serieId)} hitSlop={8} style={styles.puce}>
             <Text style={styles.puceTexte}>Masquer</Text>
@@ -402,10 +433,17 @@ function CarteExercice({
   const mesures = mesuresDe(e.exercice);
   const avant = useMemo(() => derniereFois(historique, e.exercice.id), [historique, e.exercice.id]);
   const vide = !e.series.some((x) => x.faite || Object.values(x.valeurs).some((v) => v?.trim()));
+  const place = placeDansGroupe(seance, e.ligneId);
   return (
-    <View style={styles.carte}>
+    <View style={[styles.carte, place && styles.carteLiee]}>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
+          {place && (
+            <Text style={styles.repereGroupe}>
+              {place.format} · {place.rang}/{place.total}
+              {place.rang < place.total ? ' · sans repos après' : ''}
+            </Text>
+          )}
           <Text style={styles.nom}>{e.exercice.nom}</Text>
           {e.prescription ? <Text style={styles.petit}>Prévu : {e.prescription}</Text> : null}
           <Text style={styles.avant}>
@@ -486,6 +524,26 @@ function CarteExercice({
         <Plus size={16} color={nuit.rougeDoux} />
         <Text style={styles.lien}>Ajouter une série</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** Entre deux exercices : les lier en biset (superset, circuit…) ou les séparer. */
+function Liaison({ liee, onLier, onDelier }: { liee: boolean; onLier: () => void; onDelier: () => void }) {
+  return (
+    <View style={styles.liaison}>
+      <View style={[styles.liaisonTrait, liee && { backgroundColor: nuit.rouge }]} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={liee ? 'Séparer ces deux exercices' : 'Lier ces deux exercices en biset'}
+        onPress={liee ? onDelier : onLier}
+        hitSlop={8}
+        style={({ pressed }) => [styles.liaisonBouton, liee && styles.liaisonBoutonLie, pressed && { opacity: 0.8 }]}
+      >
+        {liee ? <Unlink size={14} color={nuit.texte} /> : <Link2 size={14} color={nuit.texteSecondaire} />}
+        <Text style={[styles.puceTexte, { fontSize: 13 }, liee && { color: nuit.texte }]}>{liee ? 'Enchaînés · séparer' : 'Lier en biset'}</Text>
+      </Pressable>
+      <View style={[styles.liaisonTrait, liee && { backgroundColor: nuit.rouge }]} />
     </View>
   );
 }
@@ -789,6 +847,12 @@ const styles = StyleSheet.create({
   choixIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: nuit.rouge, alignItems: 'center', justifyContent: 'center' },
   choixTitre: { fontFamily: polices.texteGras, fontSize: 17, color: nuit.texte },
   carte: { backgroundColor: nuit.carte, borderWidth: 1, borderColor: nuit.bordure, borderRadius: 16, padding: 14, gap: 4 },
+  carteLiee: { borderColor: nuit.rouge, borderLeftWidth: 3 },
+  repereGroupe: { fontFamily: polices.texteGras, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: nuit.rougeDoux, marginBottom: 2 },
+  liaison: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: -6 },
+  liaisonTrait: { flex: 1, height: 1, backgroundColor: nuit.bordure },
+  liaisonBouton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: nuit.bordure, minHeight: 32 },
+  liaisonBoutonLie: { backgroundColor: nuit.rouge, borderColor: nuit.rouge },
   nom: { fontFamily: polices.texteGras, fontSize: 17, lineHeight: 22, color: nuit.texte },
   avant: { fontFamily: polices.texte, fontSize: 13, color: nuit.texteDiscret, marginTop: 2 },
   avantFort: { fontFamily: polices.texteGras, color: nuit.texteClair },
