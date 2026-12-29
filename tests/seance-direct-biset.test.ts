@@ -1,7 +1,8 @@
 // Séance en direct : lier deux exercices en biset (ou plus) pendant la séance, et le repos qui va avec.
 import { describe, expect, it } from 'vitest';
 
-import { ajouterExercice, cocher, delierDuSuivant, depuisSeance, derniereFaite, lierAuSuivant, placeDansGroupe, retirerExercice, seanceVierge } from '../src/domain/seance-direct';
+import { ajouterExercice, cocher, construireEnvoi, enregistrerDirect, delierDuSuivant, depuisSeance, derniereFaite, lierAuSuivant, placeDansGroupe, retirerExercice, seanceVierge } from '../src/domain/seance-direct';
+import type { Etat } from '../src/domain/entrainement-etat';
 import type { Exercice, Seance } from '../src/domain/types';
 
 let n = 0;
@@ -78,5 +79,21 @@ describe('lier des exercices en direct', () => {
     expect(placeDansGroupe(s, 'l1')).toEqual({ format: 'Biset', rang: 1, total: 2 });
     expect(placeDansGroupe(s, 'l3')).toBeUndefined();
     expect(placeDansGroupe(s, 'l5')).toEqual({ format: 'Superset', rang: 2, total: 2 });
+  });
+
+  it('le lien part avec la séance et reste dans la séance enregistrée ; un exercice lié sans série redevient seul', () => {
+    let s = troisExercices();
+    const [a, b, c] = s.exercices.map((e) => e.ligneId);
+    s = lierAuSuivant(lierAuSuivant(s, a, id), b, id);
+    s = cocher(cocher(s, a, s.exercices[0].series[0].id, T0), b, s.exercices[1].series[0].id, T0 + 30_000);
+    const envoi = construireEnvoi(s, { id: 'r1', fin: T0 + 600_000, seanceDirecteId: 'sd', blocId: 'bd' });
+    expect(envoi.exercices.map((e) => e.ligneId)).toEqual([a, b]);
+    expect(envoi.exercices[0].groupe).toEqual(envoi.exercices[1].groupe);
+    expect(envoi.exercices.find((e) => e.ligneId === c)).toBeUndefined();
+    const etat = { realisations: [], planifications: [], seances: [], cycles: [], programmes: [] } as unknown as Etat;
+    const { etat: suite } = enregistrerDirect(etat, envoi, 'coach');
+    const lignes = suite.seances[0].blocs[0].lignes;
+    expect(lignes[0].groupe?.format).toBe('Triset');
+    expect(lignes[0].groupe?.id).toBe(lignes[1].groupe?.id);
   });
 });

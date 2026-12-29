@@ -282,7 +282,15 @@ export interface EnvoiDirect {
   seanceDirecteId: string;
   blocId: string;
   /** Le nom et les cases servent seulement à la démo ; le serveur relit l'exercice dans son catalogue. */
-  exercices: { ligneId: string; exerciceId: string; nom?: string; mesures?: Mesure[]; series: { id: string; valeurs: Valeurs; reposS?: number }[] }[];
+  exercices: {
+    ligneId: string;
+    exerciceId: string;
+    nom?: string;
+    mesures?: Mesure[];
+    /** Biset, superset… : gardé sur les exercices ajoutés pendant la séance, pour l'historique. */
+    groupe?: GroupeLigne;
+    series: { id: string; valeurs: Valeurs; reposS?: number }[];
+  }[];
 }
 
 /** Ce qui part vers la base : les séries cochées ou remplies, avec des valeurs ; une série cochée vide est gardée. */
@@ -303,18 +311,22 @@ export function construireEnvoi(
     planificationId: s.planificationId,
     seanceDirecteId: infos.seanceDirecteId,
     blocId: infos.blocId,
-    exercices: s.exercices
-      .map((e) => {
-        const m = mesuresDe(e.exercice);
-        return {
-          ligneId: e.ligneId,
-          exerciceId: e.exercice.id,
-          nom: e.exercice.nom,
-          mesures: m,
-          series: e.series.filter((x) => compte(x, m)).map((x) => ({ id: x.id, valeurs: valeursDe(x, m), reposS: x.reposS })),
-        };
-      })
-      .filter((e) => e.series.length > 0),
+    // Un exercice lié sans série notée ne part pas : celui qui reste seul n'est plus lié.
+    exercices: normaliserGroupes(
+      s.exercices
+        .map((e) => {
+          const m = mesuresDe(e.exercice);
+          return {
+            ligneId: e.ligneId,
+            exerciceId: e.exercice.id,
+            nom: e.exercice.nom,
+            mesures: m,
+            groupe: e.groupe,
+            series: e.series.filter((x) => compte(x, m)).map((x) => ({ id: x.id, valeurs: valeursDe(x, m), reposS: x.reposS })),
+          };
+        })
+        .filter((e) => e.series.length > 0),
+    ),
   };
 }
 
@@ -433,7 +445,8 @@ export function enregistrerDirect(
         {
           id: p.blocId,
           titre: 'Séance en direct',
-          lignes: ajouts.map((x) => {
+          // Seuls les exercices ajoutés y sont : un biset à moitié prévu n'y laisse pas d'exercice lié seul.
+          lignes: normaliserGroupes(ajouts).map((x) => {
             const reps = x.series.map((s) => s.valeurs.repetitions).filter((v): v is number => v !== undefined);
             const charges = x.series.map((s) => s.valeurs.charge).filter((v): v is number => v !== undefined);
             const [min, max] = reps.length ? [Math.min(...reps), Math.max(...reps)] : [undefined, undefined];
@@ -445,6 +458,7 @@ export function enregistrerDirect(
               repetitionsMax: max,
               repetitions: min === undefined ? undefined : min === max ? String(min) : `${min}–${max}`,
               chargeIndicative: charges.length ? Math.max(...charges) : undefined,
+              groupe: x.groupe,
             };
           }),
         },
