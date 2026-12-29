@@ -58,6 +58,7 @@ function Navigation() {
         <Stack.Screen name="client/seance/[id]" options={{ title: 'Séance' }} />
         <Stack.Screen name="client/seance-bloc" options={{ headerShown: false, title: 'Séance' }} />
         <Stack.Screen name="client/seance-libre" options={{ headerShown: false, title: 'Séance sans téléphone' }} />
+        <Stack.Screen name="client/seance-direct" options={{ headerShown: false, title: 'Noter ma séance' }} />
         <Stack.Screen name="client/minuteur" options={{ title: 'Minuteur' }} />
         <Stack.Screen name="client/suivi" options={{ title: 'Mon suivi' }} />
         <Stack.Screen name="client/nutrition" options={{ title: 'Nutrition' }} />

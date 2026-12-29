@@ -4,15 +4,16 @@
 // seul entre deux séries cochées. À la fin, la séance part dans l'historique et les progrès du client.
 // La saisie est gardée sur le téléphone à chaque geste : une coupure ou un appel ne fait rien perdre.
 import { Check, ChevronLeft, Link2, Plus, Search, Timer, Trash2, Unlink, X } from '@/ui/icones';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { depot } from '@/data';
 import { entrainement } from '@/data/entrainement';
-import { prescriptionClient, titreClient } from '@/domain/entrainement';
+import { heureParis } from '@/domain/activites';
+import { ajouterJours, aujourdhuiParis, prescriptionClient, titreClient } from '@/domain/entrainement';
 import type { EspaceEntrainement } from '@/domain/entrainement-etat';
-import { familles, rechercherExercices } from '@/domain/programmes';
+import { familles, lireDate, rechercherExercices } from '@/domain/programmes';
 import {
   ajouterExercice,
   ajouterSerie,
@@ -26,6 +27,7 @@ import {
   derniereFois,
   ecrireDuree,
   exercicesRecents,
+  horaires,
   LIBELLES_MESURES,
   lierAuSuivant,
   mesuresDe,
@@ -35,6 +37,7 @@ import {
   retirerSerie,
   saisir,
   seanceVierge,
+  titreMaSeance,
   type BilanDirect,
   type ExerciceDirect,
   type SeanceDirecte,
@@ -57,7 +60,13 @@ interface Brouillon {
   seanceDirecteId: string;
   blocId: string;
 }
-const cleBrouillon = (clientId: string) => `coachos.seance-direct.${clientId}`;
+const cleBrouillon = (clientId: string, pourClient: boolean) => `coachos.${pourClient ? 'ma-seance-direct' : 'seance-direct'}.${clientId}`;
+
+/** Le même écran sert au coach (il note la séance de son client) et au client (il note la sienne, en direct ou après coup). */
+const PourClient = createContext(false);
+
+type Quand = 'aujourdhui' | 'hier' | 'avant-hier' | 'autre';
+const jourLong = (jour: string) => new Date(heureParis(jour, 12)).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 
 const RESSENTI: { note: number; libelle: string }[] = [
   { note: 3, libelle: 'Facile' },
@@ -84,8 +93,21 @@ function chrono(s: number) {
   return `${h ? `${h}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function SeanceEnDirect({ coachId, clientId, prenom, onQuitter }: { coachId: string; clientId: string; prenom: string; onQuitter: () => void }) {
-  const cle = cleBrouillon(clientId);
+export function SeanceEnDirect({
+  coachId,
+  clientId,
+  prenom,
+  onQuitter,
+  pourClient = false,
+}: {
+  coachId: string;
+  clientId: string;
+  prenom: string;
+  onQuitter: () => void;
+  /** Le client note sa propre séance : textes à la 2e personne, choix du jour, pas de création d'exercice. */
+  pourClient?: boolean;
+}) {
+  const cle = cleBrouillon(clientId, pourClient);
   const [brouillon, setBrouillon] = useState<Brouillon | null>();
   const espace = useCharger(() => entrainement.espaceClient(clientId), `espace-${clientId}`);
 
@@ -99,8 +121,10 @@ export function SeanceEnDirect({ coachId, clientId, prenom, onQuitter }: { coach
   }, [cle, clientId]);
 
   const cycleEnCours = espace.donnee?.cycle?.etat === 'en_cours' ? espace.donnee.cycle.id : undefined;
-  const demarrer = (seance: SeanceDirecte) => {
-    const b = { seance, realisationId: nouvelId(), seanceDirecteId: nouvelId(), blocId: nouvelId() };
+  const demarrer = (seance: SeanceDirecte, jour?: string) => {
+    const avecJour = jour ? { ...seance, jour, titre: pourClient && !seance.seanceId ? titreMaSeance(Date.parse(heureParis(jour, 12))) : seance.titre } : seance;
+    const enDirect = pourClient && !jour && !seance.seanceId ? { ...avecJour, titre: titreMaSeance(seance.debut) } : avecJour;
+    const b = { seance: enDirect, realisationId: nouvelId(), seanceDirecteId: nouvelId(), blocId: nouvelId() };
     ecrireBrouillon(cle, b);
     setBrouillon(b);
   };
@@ -108,24 +132,28 @@ export function SeanceEnDirect({ coachId, clientId, prenom, onQuitter }: { coach
   if (brouillon === undefined) return <Attente />;
   if (!brouillon)
     return (
+      <PourClient.Provider value={pourClient}>
       <Depart
         prenom={prenom}
         espace={espace.donnee}
         erreur={espace.erreur}
         onQuitter={onQuitter}
-        onVierge={() => demarrer(seanceVierge(clientId, maintenantMs(), cycleEnCours))}
-        onSeance={(s) =>
+        onVierge={(jour) => demarrer(seanceVierge(clientId, maintenantMs(), cycleEnCours), jour)}
+        onSeance={(s, jour) =>
           demarrer(
             depuisSeance(clientId, s, maintenantMs(), nouvelId, {
               cycleId: cycleEnCours,
               titre: titreClient(s.titre),
               prescription: prescriptionClient,
             }),
+            jour,
           )
         }
       />
+      </PourClient.Provider>
     );
   return (
+    <PourClient.Provider value={pourClient}>
     <EnCours
       key={brouillon.realisationId}
       coachId={coachId}
@@ -147,6 +175,7 @@ export function SeanceEnDirect({ coachId, clientId, prenom, onQuitter }: { coach
         onQuitter();
       }}
     />
+    </PourClient.Provider>
   );
 }
 
@@ -172,11 +201,21 @@ function Depart({
   espace: EspaceEntrainement | null;
   erreur: string | null;
   onQuitter: () => void;
-  onVierge: () => void;
-  onSeance: (s: Seance) => void;
+  onVierge: (jour?: string) => void;
+  onSeance: (s: Seance, jour?: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const pourClient = useContext(PourClient);
   const enCours = espace?.cycle;
+  // Le client peut noter une séance faite un autre jour.
+  const [quand, setQuand] = useState<Quand>('aujourdhui');
+  const [autreDate, setAutreDate] = useState('');
+  const aujourdhui = aujourdhuiParis();
+  const jourChoisi =
+    quand === 'aujourdhui' ? undefined : quand === 'hier' ? ajouterJours(aujourdhui, -1) : quand === 'avant-hier' ? ajouterJours(aujourdhui, -2) : lireDate(autreDate) ?? null;
+  const jourValide = jourChoisi === undefined || (jourChoisi !== null && jourChoisi <= aujourdhui && jourChoisi >= ajouterJours(aujourdhui, -60));
+  const jour = jourValide && jourChoisi ? jourChoisi : undefined;
+  const choisir = (f: () => void) => () => jourValide && f();
   return (
     <View style={styles.page}>
       <Lueur couleur={nuit.rouge} />
@@ -186,26 +225,69 @@ function Depart({
           <Text style={styles.retourTexte}>Retour</Text>
         </Pressable>
         <View>
-          <Text style={styles.kicker}>Séance en direct</Text>
-          <Text style={styles.titre}>Avec {prenom}</Text>
-          <Text style={[styles.doux, { marginTop: 6 }]}>Tu notes au fur et à mesure ce que fait {prenom} : exercices, charges, répétitions et temps de repos.</Text>
+          <Text style={styles.kicker}>{pourClient ? 'Noter ma séance' : 'Séance en direct'}</Text>
+          <Text style={styles.titre}>{pourClient ? 'Ma séance' : `Avec ${prenom}`}</Text>
+          <Text style={[styles.doux, { marginTop: 6 }]}>
+            {pourClient
+              ? 'Tu notes tes exercices, charges et répétitions. Tu peux lier deux exercices en biset.'
+              : `Tu notes au fur et à mesure ce que fait ${prenom} : exercices, charges, répétitions et temps de repos.`}
+          </Text>
         </View>
 
-        <Pressable accessibilityRole="button" onPress={onVierge} style={({ pressed }) => [styles.choix, pressed && { opacity: 0.85 }]}>
+        {pourClient && (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.groupe}>Quand ?</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {(
+                [
+                  ['aujourdhui', 'Maintenant'],
+                  ['hier', 'Hier'],
+                  ['avant-hier', 'Avant-hier'],
+                  ['autre', 'Autre jour'],
+                ] as const
+              ).map(([q, libelle]) => (
+                <Pressable
+                  key={q}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: quand === q }}
+                  onPress={() => setQuand(q)}
+                  style={[styles.puce, quand === q && styles.puceActive]}
+                >
+                  <Text style={[styles.puceTexte, quand === q && { color: couleurs.blanc }]}>{libelle}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {quand === 'autre' && (
+              <TextInput
+                value={autreDate}
+                onChangeText={setAutreDate}
+                placeholder="26/12"
+                placeholderTextColor={nuit.propose}
+                keyboardType="numbers-and-punctuation"
+                accessibilityLabel="Date de la séance"
+                style={[styles.champ, { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: 120 }]}
+              />
+            )}
+            {quand !== 'aujourdhui' && !jourValide && autreDate.length > 0 && <Text style={styles.erreur}>Écris la date comme 26/12 (60 jours au plus).</Text>}
+            {jour && <Text style={styles.petit}>Séance du {jourLong(jour)}.</Text>}
+          </View>
+        )}
+
+        <Pressable accessibilityRole="button" onPress={choisir(() => onVierge(jour))} style={({ pressed }) => [styles.choix, pressed && { opacity: 0.85 }]}>
           <View style={styles.choixIcone}>
             <Plus size={22} color={nuit.texte} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.choixTitre}>Séance vierge</Text>
-            <Text style={styles.doux}>Tu ajoutes les exercices au fil de la séance.</Text>
+            <Text style={styles.doux}>{pourClient ? 'Tu ajoutes tes exercices un par un.' : 'Tu ajoutes les exercices au fil de la séance.'}</Text>
           </View>
         </Pressable>
 
-        <Text style={styles.groupe}>Ou une séance de son programme</Text>
+        <Text style={styles.groupe}>{pourClient ? 'Ou une séance de mon programme' : 'Ou une séance de son programme'}</Text>
         {erreur && <Text style={styles.erreur}>{erreur}</Text>}
         {!espace && !erreur && <ActivityIndicator color={nuit.texte} />}
         {espace && (!enCours || !espace.seances.length) && (
-          <Text style={styles.doux}>{prenom} n’a pas de programme en cours. Pars d’une séance vierge.</Text>
+          <Text style={styles.doux}>{pourClient ? 'Pas de programme en cours : pars d’une séance vierge.' : `${prenom} n’a pas de programme en cours. Pars d’une séance vierge.`}</Text>
         )}
         {enCours && espace.programme && espace.seances.length > 0 && (
           <Text style={[styles.doux, { marginTop: -6 }]}>
@@ -218,7 +300,7 @@ function Depart({
             const nb = s.blocs.reduce((n, b) => n + b.lignes.length, 0);
             const derniere = espace.realisations.find((r) => r.seanceId === s.id);
             return (
-              <Pressable key={s.id} accessibilityRole="button" onPress={() => onSeance(s)} style={({ pressed }) => [styles.carte, pressed && { opacity: 0.85 }]}>
+              <Pressable key={s.id} accessibilityRole="button" onPress={choisir(() => onSeance(s, jour))} style={({ pressed }) => [styles.carte, pressed && { opacity: 0.85 }]}>
                 <Text style={styles.nom}>{titreClient(s.titre)}</Text>
                 <Text style={styles.petit}>
                   {nb} exercice{nb > 1 ? 's' : ''}
@@ -255,6 +337,7 @@ function EnCours({
 }) {
   const insets = useSafeAreaInsets();
   const s = brouillon.seance;
+  const pourClient = useContext(PourClient);
   const [ajout, setAjout] = useState(false);
   const [fin, setFin] = useState(false);
   const [quitter, setQuitter] = useState(false);
@@ -271,7 +354,8 @@ function EnCours({
 
   const derniere = derniereFaite(s);
   const exerciceRepos = derniere && s.exercices.find((e) => e.ligneId === derniere.ligneId);
-  const repos = derniere && reposMasque !== derniere.serieId ? Math.max(0, Math.round((maintenant - derniere.faiteA) / 1000)) : undefined;
+  // Après coup (« hier »), pas de chrono de repos.
+  const repos = derniere && !s.jour && reposMasque !== derniere.serieId ? Math.max(0, Math.round((maintenant - derniere.faiteA) / 1000)) : undefined;
   // Biset : le repos prévu vient après le tour, souvent noté sur un seul des exercices liés.
   const cible =
     exerciceRepos?.recuperationS ??
@@ -306,18 +390,28 @@ function EnCours({
           <Text style={styles.retourTexte}>Quitter</Text>
         </Pressable>
         <Text style={styles.barreCentre} numberOfLines={1}>
-          Avec <Text style={{ color: nuit.texte, fontFamily: polices.texteGras }}>{prenom}</Text>
+          {pourClient ? (
+            <Text style={{ color: nuit.texte, fontFamily: polices.texteGras }}>{s.jour ? jourLong(s.jour) : 'Ma séance'}</Text>
+          ) : (
+            <>
+              Avec <Text style={{ color: nuit.texte, fontFamily: polices.texteGras }}>{prenom}</Text>
+            </>
+          )}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <Timer size={15} color={nuit.texteSecondaire} />
-          <Text style={styles.chrono}>{chrono(Math.max(0, Math.floor((maintenant - s.debut) / 1000)))}</Text>
-        </View>
+        {s.jour ? (
+          <View style={{ width: 60 }} />
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Timer size={15} color={nuit.texteSecondaire} />
+            <Text style={styles.chrono}>{chrono(Math.max(0, Math.floor((maintenant - s.debut) / 1000)))}</Text>
+          </View>
+        )}
       </View>
 
       <DefilementClavier ref={defilement} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 200, gap: 12 }} keyboardShouldPersistTaps="handled">
         <View style={{ marginTop: 6 }}>
           <Text style={styles.kicker}>
-            Séance en direct · {s.exercices.length} exercice{s.exercices.length > 1 ? 's' : ''}
+            {s.jour ? 'Après coup' : pourClient ? 'Ma séance' : 'Séance en direct'} · {s.exercices.length} exercice{s.exercices.length > 1 ? 's' : ''}
           </Text>
           <TextInput
             value={s.titre}
@@ -401,7 +495,11 @@ function EnCours({
         <View style={styles.voile}>
           <View style={styles.dialogue}>
             <Text style={styles.nom}>Quitter la séance ?</Text>
-            <Text style={styles.doux}>Ta saisie reste sur ce téléphone : tu la retrouveras en revenant sur la séance en direct de {prenom}.</Text>
+            <Text style={styles.doux}>
+              {pourClient
+                ? 'Ta saisie reste sur ce téléphone : tu la retrouveras en revenant noter ta séance.'
+                : `Ta saisie reste sur ce téléphone : tu la retrouveras en revenant sur la séance en direct de ${prenom}.`}
+            </Text>
             <View style={{ flexDirection: 'row' }}>
               <Principal libelle="Garder et quitter" onPress={onQuitter} />
             </View>
@@ -564,6 +662,7 @@ function ChoixExerciceDirect({
   onFermer: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const pourClient = useContext(PourClient);
   const { donnee: catalogue, erreur } = useCharger(() => depot.catalogue(), 'catalogue');
   const [recherche, setRecherche] = useState('');
   const [famille, setFamille] = useState<string>();
@@ -649,7 +748,7 @@ function ChoixExerciceDirect({
           {!catalogue && !erreur && <ActivityIndicator color={nuit.texte} style={{ marginTop: 20 }} />}
           {recents.length > 0 && (
             <>
-              <Text style={styles.groupe}>Déjà faits avec {prenom}</Text>
+              <Text style={styles.groupe}>{pourClient ? 'Déjà faits' : `Déjà faits avec ${prenom}`}</Text>
               {recents.map((e) => {
                 const d = derniereFois(historique, e.id);
                 return ligne(e, d ? `Dernière fois : ${d.texte}` : undefined);
@@ -665,7 +764,8 @@ function ChoixExerciceDirect({
               {resultat.total > resultat.exercices.length && <Text style={[styles.petit, { marginTop: 10 }]}>Précise ta recherche pour voir les autres.</Text>}
             </>
           )}
-          {recherche.trim().length > 2 && (
+          {/* Créer un exercice reste au coach : le client choisit dans le catalogue de son coach. */}
+          {recherche.trim().length > 2 && !pourClient && (
             <View style={{ alignItems: 'center', marginTop: 16, gap: 6 }}>
               <Text style={styles.doux}>Pas dans la liste ?</Text>
               <Pressable accessibilityRole="button" onPress={creer} disabled={creation} hitSlop={8}>
@@ -698,14 +798,19 @@ function Fin({
   onFermer: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const pourClient = useContext(PourClient);
   const [note, setNote] = useState<number>();
   const [commentaire, setCommentaire] = useState('');
+  const [duree, setDuree] = useState('60');
   const [envoi, setEnvoi] = useState<'saisie' | 'envoi' | 'fait'>('saisie');
   const [erreur, setErreur] = useState<string>();
-  const [finMs] = useState(maintenantMs);
+  const [maintenantFin] = useState(maintenantMs);
+  const jour = brouillon.seance.jour;
+  // Après coup : midi ce jour-là, plus la durée dite par le client.
+  const { debut: debutMs, fin: finMs } = horaires(brouillon.seance, maintenantFin, Number(duree) || undefined, jour ? Date.parse(heureParis(jour, 12)) : undefined);
   const donnees = useMemo(
     () =>
-      construireEnvoi(brouillon.seance, {
+      construireEnvoi({ ...brouillon.seance, debut: debutMs }, {
         id: brouillon.realisationId,
         fin: finMs,
         note,
@@ -713,7 +818,7 @@ function Fin({
         seanceDirecteId: brouillon.seanceDirecteId,
         blocId: brouillon.blocId,
       }),
-    [brouillon, note, commentaire, finMs],
+    [brouillon, note, commentaire, finMs, debutMs],
   );
   const resume: BilanDirect = useMemo(() => bilan(donnees, brouillon.seance, historique), [donnees, brouillon.seance, historique]);
 
@@ -749,11 +854,13 @@ function Fin({
         <View style={{ alignItems: fait ? 'center' : 'flex-start' }}>
           <Text style={styles.kicker}>{fait ? 'Séance enregistrée' : 'Fin de séance'}</Text>
           <Text style={[styles.titre, fait && { textAlign: 'center' }]}>
-            {prenom} · {new Date(brouillon.seance.debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' })}
+            {pourClient ? 'Ma séance' : prenom} · {new Date(debutMs).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' })}
           </Text>
-          <Text style={styles.petit}>
-            {heure(brouillon.seance.debut)} – {heure(finMs)}
-          </Text>
+          {!jour && (
+            <Text style={styles.petit}>
+              {heure(debutMs)} – {heure(finMs)}
+            </Text>
+          )}
         </View>
         <View style={styles.chiffres}>
           <Chiffre valeur={`${resume.dureeMin} min`} libelle="durée" />
@@ -772,7 +879,22 @@ function Fin({
 
         {!fait && (
           <>
-            <Text style={[styles.groupe, { marginTop: 12 }]}>Ressenti de {prenom}</Text>
+            {jour && (
+              <>
+                <Text style={[styles.groupe, { marginTop: 12 }]}>Durée de la séance</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TextInput
+                    value={duree}
+                    onChangeText={(t) => setDuree(t.replace(/[^0-9]/g, '').slice(0, 3))}
+                    keyboardType="number-pad"
+                    accessibilityLabel="Durée de la séance, en minutes"
+                    style={[styles.champ, { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: 90, textAlign: 'center' }]}
+                  />
+                  <Text style={styles.doux}>minutes</Text>
+                </View>
+              </>
+            )}
+            <Text style={[styles.groupe, { marginTop: 12 }]}>{pourClient ? 'Ton ressenti' : `Ressenti de ${prenom}`}</Text>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {RESSENTI.map((r) => (
                 <Pressable
@@ -786,11 +908,11 @@ function Fin({
                 </Pressable>
               ))}
             </View>
-            <Text style={[styles.groupe, { marginTop: 12 }]}>Un mot pour {prenom}, visible dans son appli</Text>
+            <Text style={[styles.groupe, { marginTop: 12 }]}>{pourClient ? 'Un mot pour ton coach' : `Un mot pour ${prenom}, visible dans son appli`}</Text>
             <TextInput
               value={commentaire}
               onChangeText={setCommentaire}
-              placeholder="Belle séance, on monte la presse la prochaine fois."
+              placeholder={pourClient ? 'Bonnes sensations, le hip thrust était dur.' : 'Belle séance, on monte la presse la prochaine fois.'}
               placeholderTextColor={nuit.propose}
               multiline
               maxLength={2000}
@@ -806,7 +928,7 @@ function Fin({
             <View style={{ flexDirection: 'row' }}>
               <Principal libelle="Fermer" onPress={onFermer} />
             </View>
-            <Text style={[styles.petit, { textAlign: 'center' }]}>Visible dans son historique et ses progrès</Text>
+            <Text style={[styles.petit, { textAlign: 'center' }]}>{pourClient ? 'Visible dans ton historique, tes progrès et chez ton coach' : 'Visible dans son historique et ses progrès'}</Text>
           </>
         ) : envoi === 'envoi' ? (
           <View style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>

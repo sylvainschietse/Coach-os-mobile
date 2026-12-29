@@ -2,7 +2,7 @@
 // « Ajouter une séance » : soit une séance de son programme (y compris faite un jour précédent), soit une autre
 // activité (cours collectif, sport, séance à lui) avec ses détails.
 import { router } from 'expo-router';
-import { Dumbbell, PlayCircle, Plus, Sparkles } from '@/ui/icones';
+import { ClipboardList, Dumbbell, PlayCircle, Plus, Sparkles } from '@/ui/icones';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -118,6 +118,15 @@ export function MesSeances({ clientId, apercu }: { clientId: string; apercu?: bo
               onPress={() => setAjout({ quoi: 'programme' })}
             />
           )}
+          <GrosChoix
+            icone={ClipboardList}
+            titre="Noter ma séance exercice par exercice"
+            detail="Comme ton coach en séance : tu ajoutes tes exercices, tes séries, et tu peux faire des bisets. Aujourd’hui, hier ou un autre jour."
+            onPress={() => {
+              setAjout(null);
+              router.push('/client/seance-direct');
+            }}
+          />
           <GrosChoix
             icone={Sparkles}
             titre="Une autre activité"
